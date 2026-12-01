@@ -21,7 +21,13 @@ String friendlyErrorMessage(Object error) {
     case 400:
       return '입력한 내용을 확인해 주세요.';
     case 401:
-      return '앱을 다시 실행해 주세요.';
+      return serverMessage != null && _hasKorean(serverMessage)
+          ? serverMessage
+          : '다시 로그인해 주세요.';
+    case 403:
+      return serverMessage != null && _hasKorean(serverMessage)
+          ? serverMessage
+          : '이 기능을 쓸 수 없어요.';
     case 413:
       return '녹음이 너무 길어요. 짧게 다시 말해 주세요.';
     case 422:
@@ -30,7 +36,8 @@ String friendlyErrorMessage(Object error) {
           ? serverMessage
           : '입력한 내용을 처리하지 못했어요. 조금 나눠서 다시 시도해 주세요.';
     case 429:
-      if (serverMessage != null && _hasKorean(serverMessage)) return serverMessage;
+      if (serverMessage != null && _hasKorean(serverMessage))
+        return serverMessage;
       return '너무 빨리 요청했어요. 잠깐 쉬었다가 다시 해 주세요.';
     case 503:
       return serverMessage != null && _hasKorean(serverMessage)
@@ -42,7 +49,8 @@ String friendlyErrorMessage(Object error) {
 }
 
 String? _serverMessage(Object? data) {
-  if (data is Map && data['message'] is String) return data['message'] as String;
+  if (data is Map && data['message'] is String)
+    return data['message'] as String;
   return null;
 }
 

@@ -112,7 +112,7 @@ SavedWordRepository에서 SRS 부분만 뺀 구조와 같습니다.
 파일: `lib/repository/stt_repository.dart` / provider: `sttRepositoryProvider` (`lib/provider/stt_repository_provider.dart:5`)
 
 - `transcribe({path, duration, target})` (:9): multipart(`durationMs`, `target`, `file`=`speech.m4a`, `audio/mp4`)를 보내고 `PronunciationResult.fromJson`으로 변환합니다. 응답이 null이면 `{}`를 씁니다.
-- 호출: `lib/screens/practice/pronunciation_screen.dart:115-117` (화면에서 직접 호출)
+- 호출: 지금은 없음 (2026-11-29 따라 말하기 화면 삭제, repository·provider는 남겨 둠)
 
 ---
 

@@ -61,7 +61,7 @@ json['x'] as String? ?? ''                      // 없으면 빈 문자열
 - 서버는 `target` 이 있을 때만 `comparison` 을 넣습니다(`stt.service.ts:37-39`). 클라이언트는 `c is Map<String, dynamic>` 로 검사해 없으면 `null` (`pronunciation_result.dart:12-14`).
 - 서버 `PronunciationComparison` 의 `target`, `recognized` 필드는 **클라이언트 모델에 없습니다**(무시됨).
 - 이름 차이: 서버 `SyllableResult` ↔ 앱 `SyllableMatch`.
-- `matchRate` 는 0~1 (`compare.ts:16`), 화면에서 `*100` 해 퍼센트로 표시(`lib/screens/practice/pronunciation_screen.dart:330`).
+- `matchRate` 는 0~1 (`compare.ts:16`). 지금 이 결과를 보여 주는 화면은 없습니다(2026-11-29 따라 말하기 화면 삭제).
 - `extraCount` 는 "목표에 없는데 더 말한 음절 수" (`compare.ts:17`).
 
 ### 1-3. 서버의 분석 결과 검증 (앱과의 계약)
@@ -111,9 +111,6 @@ json['x'] as String? ?? ''                      // 없으면 빈 문자열
 | `sentence_detail_screen.dart:166-283` | `_WordRow` 가 `WordAnalysis` 를 받아 `WordRow` 컴포넌트에 원시값으로 풀어 전달, `vocabService.saveWord(word)` 호출 |
 | `lib/service/vocab_service.dart:27, 40` | `saveWord(WordAnalysis)`, `saveSentence(SentenceAnalysis)` |
 | `lib/service/sentence_service.dart:51, 84` | `createSentence(SentenceAnalysis)`, `loadAnalysis(Sentence)` |
-| `lib/screens/practice/pronunciation_screen.dart:40, 115-119` | `PronunciationResult? _result` 에 저장 |
-| `pronunciation_screen.dart:254-290` | `comparison` null 여부로 결과 UI 분기, `syllables`/`extraCount` 표시 |
-| `pronunciation_screen.dart:313` (`_ScoreHeader`), `:387` (`_SyllableChip`) | `PronunciationComparison`, `SyllableMatch` 를 직접 받는 위젯 |
 
 **components는 모델을 모릅니다.** `lib/components/word_row.dart`, `lib/components/sentence_row.dart` 는 `String text/pinyin/meaning`, `List<Color>? charColors` 같은 원시값만 받습니다. 그래서 API 모델(`WordAnalysis.text/meaning`)과 drift 행(`Word.word/translation`) 양쪽에서 같은 컴포넌트를 씁니다(`sentence_detail_screen.dart:263`, `vocab_screen.dart:153` `_SavedWordList`).
 
@@ -215,9 +212,8 @@ class SyllablesConverter extends TypeConverter<List<Syllable>, String> {
 | 라우트 | 빌더 (`lib/router/router.dart`) | 보내는 쪽 | extra 타입 | 받는 쪽 검사 |
 |---|---|---|---|---|
 | `sentenceDetail` (`/detail`) | `:90` `SentenceDetailScreen(sentence: state.extra)` | `analyze_home_screen.dart:131-134`, `vocab_screen.dart:228` | `SentenceAnalysis` | `sentence_detail_screen.dart:23` `if (data is! SentenceAnalysis)` → "문장 정보가 없어요" |
-| `practice` (`/practice`) | `:97` `PronunciationScreen(target: state.extra)` | `sentence_detail_screen.dart:92-95` | `String` (`data.sentence`) | `pronunciation_screen.dart:42` `widget.target is String ? ... : ''`, `:141` 빈 문자열이면 안내 UI |
 
-두 화면 모두 생성자 파라미터를 `Object?` 로 받고 화면 안에서 `is` 로 검사합니다. 객체를 메모리로 넘기는 방식이라 직렬화는 없고, 앱 재시작·딥링크로 진입하면 extra가 없어 "정보 없음" 화면이 됩니다.
+생성자 파라미터를 `Object?` 로 받고 화면 안에서 `is` 로 검사합니다. 객체를 메모리로 넘기는 방식이라 직렬화는 없고, 앱 재시작·딥링크로 진입하면 extra가 없어 "정보 없음" 화면이 됩니다.
 
 ---
 

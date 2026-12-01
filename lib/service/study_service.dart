@@ -9,19 +9,22 @@ class StudySession {
 
   final List<Word> _queue;
   final int total;
-  int _finished = 0;
+  int _known = 0;
+  int _unknown = 0;
 
   Word? get current => _queue.isEmpty ? null : _queue.first;
   bool get isDone => _queue.isEmpty;
-  int get finished => _finished;
+  int get finished => _known + _unknown;
+  int get known => _known;
+  int get unknown => _unknown;
 
   void answer({required bool correct}) {
     if (_queue.isEmpty) return;
-    final word = _queue.removeAt(0);
+    _queue.removeAt(0);
     if (correct) {
-      _finished++;
+      _known++;
     } else {
-      _queue.add(word);
+      _unknown++;
     }
   }
 }

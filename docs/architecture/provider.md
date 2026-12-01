@@ -125,7 +125,7 @@ final savedWordsProvider =
 ### 1-5. `ConsumerWidget` / `ConsumerStatefulWidget`
 
 - `ConsumerWidget`: `build(BuildContext context, WidgetRef ref)`처럼 `build`에서 `ref`를 받습니다. 예: `SentenceDetailScreen`(`lib/screens/analyze/sentence_detail_screen.dart:15`)
-- `ConsumerStatefulWidget` + `ConsumerState`: `State` 안 어디서든 `ref`를 쓸 수 있습니다(`initState`, async 메서드 등). 예: `RootShell`, `SplashScreen`, `StudyScreen`, `VocabScreen`, `AnalyzeHomeScreen`, `PronunciationScreen`
+- `ConsumerStatefulWidget` + `ConsumerState`: `State` 안 어디서든 `ref`를 쓸 수 있습니다(`initState`, async 메서드 등). 예: `RootShell`, `SplashScreen`, `StudyScreen`, `VocabScreen`, `AnalyzeHomeScreen`
 
 이 프로젝트에서는 **화면 상태(로딩 플래그, 입력값, 녹음 상태 등)는 `setState`로**, **DB/서버 데이터 접근은 provider로** 나눠서 처리합니다.
 
@@ -199,7 +199,6 @@ AnalyzeHomeScreen .... read analyzeRepositoryProvider / _DueCard: watch dueCount
 SentenceDetailScreen . read vocabServiceProvider(저장 중 버튼 비활성화), ttsServiceProvider / invalidate savedWords·savedSentences
 VocabScreen .......... watch savedWords·savedSentences / read .notifier, sentenceServiceProvider, ttsServiceProvider
 StudyScreen .......... read studyServiceProvider, ttsServiceProvider / watch dueCountProvider, savedWordsProvider
-PronunciationScreen .. read sttRepositoryProvider, ttsServiceProvider
 SplashScreen ......... read dbProvider (DB 미리 열기)
 ```
 
@@ -214,14 +213,14 @@ SplashScreen ......... read dbProvider (DB 미리 열기)
 | `dbProvider` | `Provider<AppDatabase>` | `lib/provider/db_provider.dart:4` | drift `AppDatabase()` | 없음 | 모든 DB repository/service provider, `lib/screens/splash/splash_screen.dart:51` |
 | `tokenStorageProvider` | `Provider<TokenStorage>` | `lib/provider/dio_provider.dart:7` | `TokenStorage()` | 없음 | `dioProvider`만 사용(`dio_provider.dart:22`) |
 | `dioProvider` | `Provider<Dio>` | `lib/provider/dio_provider.dart:16` | `Environment.baseUrl` 기준 Dio + `AuthInterceptor`(+ 로그) | `tokenStorageProvider` | `analyzeRepositoryProvider`, `sttRepositoryProvider` |
-| `ttsServiceProvider` | `Provider<TtsService>` | `lib/provider/tts_service_provider.dart:4` | `TtsService`(`lib/service/tts_service.dart`, flutter_tts, zh-CN), `ref.onDispose`로 stop | 없음 | `study_screen.dart:330`, `vocab_screen.dart:162`, `pronunciation_screen.dart:54`, `pronunciation_screen.dart:196`, `sentence_detail_screen.dart:83`, `sentence_detail_screen.dart:273` |
+| `ttsServiceProvider` | `Provider<TtsService>` | `lib/provider/tts_service_provider.dart:4` | `TtsService`(`lib/service/tts_service.dart`, flutter_tts, zh-CN), `ref.onDispose`로 stop | 없음 | `study_screen.dart:330`, `vocab_screen.dart:162`, `sentence_detail_screen.dart:83`, `sentence_detail_screen.dart:273` |
 | `wordRepositoryProvider` | `Provider<WordRepository>` | `lib/provider/word_repository_provider.dart:5` | `WordRepository` | `dbProvider` | `sentenceServiceProvider`, `vocabServiceProvider` |
 | `sentenceRepositoryProvider` | `Provider<SentenceRepository>` | `lib/provider/sentence_repository_provider.dart:5` | `SentenceRepository` | `dbProvider` | `sentenceServiceProvider`, `vocabServiceProvider` |
 | `sentenceWordRepositoryProvider` | `Provider<SentenceWordRepository>` | `lib/provider/sentence_word_repository_provider.dart:5` | `SentenceWordRepository` | `dbProvider` | `sentenceServiceProvider` |
 | `savedWordRepositoryProvider` | `Provider<SavedWordRepository>` | `lib/provider/saved_word_repository_provider.dart:5` | `SavedWordRepository` | `dbProvider` | `savedWordsProvider`, `studyServiceProvider`, `vocabServiceProvider` |
 | `savedSentenceRepositoryProvider` | `Provider<SavedSentenceRepository>` | `lib/provider/saved_sentence_repository_provider.dart:5` | `SavedSentenceRepository` | `dbProvider` | `savedSentencesProvider`, `vocabServiceProvider` |
 | `analyzeRepositoryProvider` | `Provider<AnalyzeRepository>` | `lib/provider/analyze_repository_provider.dart:5` | `AnalyzeRepository`(`lib/repository/analyze_repository.dart`, `POST /analyze/sentence`) | `dioProvider` | `lib/screens/analyze/analyze_home_screen.dart:42` |
-| `sttRepositoryProvider` | `Provider<SttRepository>` | `lib/provider/stt_repository_provider.dart:5` | `SttRepository`(`lib/repository/stt_repository.dart`, `POST /stt/transcribe` multipart) | `dioProvider` | `lib/screens/practice/pronunciation_screen.dart:116` |
+| `sttRepositoryProvider` | `Provider<SttRepository>` | `lib/provider/stt_repository_provider.dart:5` | `SttRepository`(`lib/repository/stt_repository.dart`, `POST /stt/transcribe` multipart) | `dioProvider` | 지금은 없음 (따라 말하기 화면 삭제) |
 | `sentenceServiceProvider` | `Provider<SentenceService>` | `lib/provider/sentence_service_provider.dart:8` | `SentenceService` | `dbProvider`, `sentenceRepositoryProvider`, `wordRepositoryProvider`, `sentenceWordRepositoryProvider` | `vocabServiceProvider`, `lib/screens/vocab/vocab_screen.dart:225` (`loadAnalysis`) |
 | `vocabServiceProvider` | `Provider<VocabService>` | `lib/provider/vocab_service_provider.dart:10` | `VocabService` | `dbProvider`, `wordRepositoryProvider`, `savedWordRepositoryProvider`, `sentenceServiceProvider`, `sentenceRepositoryProvider`, `savedSentenceRepositoryProvider` | `lib/screens/analyze/sentence_detail_screen.dart:202`(문장), `sentence_detail_screen.dart:238`(단어) |
 | `clockProvider` | `Provider<DateTime Function()>` | `lib/provider/today_provider.dart:6` | 현재 시각 함수(`DateTime.now`). 테스트에서 override | 없음 | `todayProvider`, `studyServiceProvider` |
@@ -231,7 +230,7 @@ SplashScreen ......... read dbProvider (DB 미리 열기)
 | `savedWordsProvider` | `AsyncNotifierProvider<SavedWordsNotifier, List<Word>>` | `lib/provider/saved_words_provider.dart:23` (Notifier `:5`) | 저장한 단어 목록 + `remove()` | `savedWordRepositoryProvider` | watch: `vocab_screen.dart:132`, `study_screen.dart:105` / notifier: `vocab_screen.dart:171` / invalidate: `vocab_screen.dart:146`, `sentence_detail_screen.dart:239` |
 | `savedSentencesProvider` | `AsyncNotifierProvider<SavedSentencesNotifier, List<Sentence>>` | `lib/provider/saved_sentences_provider.dart:25` (Notifier `:5`) | 저장한 문장 목록 + `remove()` | `savedSentenceRepositoryProvider` | watch: `vocab_screen.dart:199` / notifier: `vocab_screen.dart:238` / invalidate: `vocab_screen.dart:213`, `sentence_detail_screen.dart:204` |
 
-> 화면 경로는 모두 `lib/screens/<폴더>/` 아래에 있습니다(`analyze/`, `study/`, `vocab/`, `practice/`, `splash/`).
+> 화면 경로는 모두 `lib/screens/<폴더>/` 아래에 있습니다(`analyze/`, `study/`, `vocab/`, `splash/`).
 
 ### 화면별 Consumer 종류
 
@@ -248,7 +247,6 @@ SplashScreen ......... read dbProvider (DB 미리 열기)
 | `_SavedWordList` / `_SavedSentenceList` | ConsumerWidget | `vocab_screen.dart:127` / `:194` | |
 | `StudyScreen` | ConsumerStatefulWidget | `lib/screens/study/study_screen.dart:13` | 세션 객체는 `setState`로 보관 |
 | `_StartView` / `_CardView` / `_CardFace` | ConsumerWidget | `study_screen.dart:96` / `:136` / `:256` | `_CardView`는 `ref`를 쓰지 않음 |
-| `PronunciationScreen` | ConsumerStatefulWidget | `lib/screens/practice/pronunciation_screen.dart:15` | |
 
 ---
 
@@ -285,7 +283,7 @@ try {
 **④ Notifier 메서드로 낙관적 업데이트: `remove()`**
 `ref.read(savedWordsProvider.notifier).remove(w.id)`(`vocab_screen.dart:171`)는 state에서 항목을 먼저 지우고 DB를 삭제합니다. 실패하면 원래 상태로 되돌린 뒤 `rethrow`하고, 화면은 이를 `catch`해서 "삭제 실패 — 복구했어요." 스낵바를 띄웁니다.
 
-**provider를 쓰지 않는 갱신**: 분석 결과(`AnalyzeHomeScreen._analyzeResult`), 학습 세션(`StudyScreen._session`), 발음 결과(`PronunciationScreen._result`)는 provider가 아니라 `setState`로 관리합니다.
+**provider를 쓰지 않는 갱신**: 분석 결과(`AnalyzeHomeScreen._analyzeResult`), 학습 세션(`StudyScreen._session`)은 provider가 아니라 `setState`로 관리합니다.
 
 ---
 
@@ -308,7 +306,7 @@ try {
    - `ref.onDispose`를 등록한 provider는 `ttsServiceProvider`(`tts_service_provider.dart:6`)와 `todayProvider`(타이머 취소)뿐입니다. `dbProvider`에는 `db.close()`가, `dioProvider`에는 `dio.close()`가 등록되어 있지 않습니다.
    - 앱을 foreground에 둔 채 기기 시간을 바꾸면, 다음 타이머가 울리거나 다음 앱 복귀 때까지 복습 기준일 반영이 늦을 수 있습니다.
 2. **`RefreshIndicator`가 곧바로 끝남**: `onRefresh: () async => ref.invalidate(...)`는 다시 로드되기를 기다리지 않으므로 스피너가 바로 사라집니다. (Riverpod 2.x에서 기다리려면 보통 `ref.refresh(provider.future)`를 씁니다.)
-3. **화면이 API repository를 직접 호출**: `analyze_home_screen.dart:42`, `pronunciation_screen.dart:116`. 호출 한 번 + 모델 변환뿐이라 service를 두지 않았습니다.
+3. **화면이 API repository를 직접 호출**: `analyze_home_screen.dart:42`. 호출 한 번 + 모델 변환뿐이라 service를 두지 않았습니다.
 4. **`ref`를 쓰지 않는 Consumer**: `VocabScreen`, `_CardView`는 Consumer 계열이지만 `ref`를 사용하지 않습니다.
 
 ---

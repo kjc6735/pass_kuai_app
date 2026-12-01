@@ -15,17 +15,29 @@ class WordRepository {
     )..where((word) => word.id.equals(wordId))).getSingleOrNull();
   }
 
-  Future<int> insertIfAbsent(WordsCompanion word) async {
+  Future<int?> findIdByKey({
+    required String word,
+    required String pinyin,
+    required String translation,
+  }) async {
     final existing =
         await (database.select(table)..where(
               (w) =>
-                  w.word.equals(word.word.value) &
-                  w.pinyin.equals(word.pinyin.value) &
-                  w.translation.equals(word.translation.value),
+                  w.word.equals(word) &
+                  w.pinyin.equals(pinyin) &
+                  w.translation.equals(translation),
             ))
             .getSingleOrNull();
+    return existing?.id;
+  }
 
-    if (existing != null) return existing.id;
+  Future<int> insertIfAbsent(WordsCompanion word) async {
+    final existingId = await findIdByKey(
+      word: word.word.value,
+      pinyin: word.pinyin.value,
+      translation: word.translation.value,
+    );
+    if (existingId != null) return existingId;
 
     return database.into(table).insert(word);
   }

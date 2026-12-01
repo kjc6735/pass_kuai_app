@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:pass_kuai/provider/auth_provider.dart';
 import 'package:pass_kuai/provider/db_provider.dart';
 import 'package:pass_kuai/router/router.dart';
 import 'package:pass_kuai/theme/app_colors.dart';
@@ -40,10 +41,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   Future<void> _bootstrap() async {
     final warmUp = _warmUpDatabase();
     final minVisible = Future<void>.delayed(const Duration(milliseconds: 1600));
-    await Future.wait([warmUp, minVisible]);
+    final session = _restoreSession();
+    await Future.wait([warmUp, minVisible, session]);
 
     if (!mounted) return;
     context.go(RoutePaths.analyze);
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      await ref.read(authProvider.future);
+    } catch (_) {}
   }
 
   Future<void> _warmUpDatabase() async {

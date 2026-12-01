@@ -11,18 +11,18 @@ Word _word(int id, String text) => Word(
 );
 
 void main() {
-  test('맞힌 카드는 빠지고, 틀린 카드는 맨 뒤로 가서 다시 나온다', () {
+  test('몰랐던 카드도 이번 복습에서 빠지고, 몰랐던 수를 따로 센다', () {
     final session = StudySession([_word(1, '你'), _word(2, '好')]);
 
     session.answer(correct: false);
     expect(session.current!.word, '好');
-
-    session.answer(correct: true);
-    expect(session.current!.word, '你');
+    expect(session.unknown, 1);
 
     session.answer(correct: true);
     expect(session.isDone, isTrue);
     expect(session.finished, 2);
+    expect(session.known, 1);
+    expect(session.unknown, 1);
     expect(session.total, 2);
   });
 }

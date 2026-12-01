@@ -32,8 +32,7 @@ main.dart
                  │    ├─ Branch 0 (_analyzeNavigatorKey)  /analyze  AnalyzeHomeScreen
                  │    ├─ Branch 1 (_studyNavigatorKey)    /study    StudyScreen
                  │    └─ Branch 2 (_vocabNavigatorKey)    /vocab    VocabScreen
-                 ├─ /detail          SentenceDetailScreen   (전체화면, 탭바 위에 뜸)
-                 └─ /practice        PronunciationScreen    (전체화면, 탭바 위에 뜸)
+                 └─ /detail          SentenceDetailScreen   (전체화면, 탭바 위에 뜸)
 ```
 
 `main.dart:16-21`에서 `MaterialApp`이 아니라 `MaterialApp.router`를 쓰고, `routerConfig: router`로 `router.dart:37`의 `router` 객체를 넘깁니다. 이렇게 하면 화면 이동을 Flutter의 `Navigator.push(MaterialPageRoute(...))` 대신 go_router가 **URL 같은 경로 문자열**로 관리합니다.
@@ -75,7 +74,7 @@ Flutter에서 "화면 스택"(뒤로 가기를 하면 하나씩 빠지는 목록
 
 | 키 | 위치 | 역할 |
 |---|---|---|
-| `_rootNavigatorKey` (`router.dart:31`) | `GoRouter(navigatorKey: ...)` (`router.dart:37`) | 앱 전체를 덮는 최상위 스택. splash, 탭 껍데기(RootShell), 문장 상세, 발음 연습이 여기에 쌓임 |
+| `_rootNavigatorKey` (`router.dart:31`) | `GoRouter(navigatorKey: ...)` (`router.dart:37`) | 앱 전체를 덮는 최상위 스택. splash, 탭 껍데기(RootShell), 문장 상세가 여기에 쌓임 |
 | `_analyzeNavigatorKey` (`router.dart:33`) | 분석 Branch (`router.dart:54`) | 분석 탭 안쪽 스택 |
 | `_studyNavigatorKey` (`router.dart:34`) | 복습 Branch (`router.dart:64`) | 복습 탭 안쪽 스택 |
 | `_vocabNavigatorKey` (`router.dart:35`) | 단어장 Branch (`router.dart:74`) | 단어장 탭 안쪽 스택 |
@@ -121,7 +120,7 @@ GoRoute(
 
 반대로 어떤 화면을 탭 Branch의 `routes` 안에(예: `/analyze`의 하위 라우트로) 넣고 `parentNavigatorKey`를 생략하면, 그 화면은 탭 안쪽 Navigator에 쌓여서 **탭바가 보이는 상태로** 열립니다. 이 프로젝트에는 현재 그런 화면이 없습니다.
 
-참고: `/splash`, `/detail`, `/practice`는 Shell 바깥의 최상위 `routes`에 있으므로 원래도 root Navigator에 쌓입니다. 즉 이 세 곳의 `parentNavigatorKey: _rootNavigatorKey`는 동작상 생략해도 같습니다. 의도를 명시하는 표시라고 보면 됩니다. 이 키가 꼭 필요한 경우는 Branch 안에 중첩된 라우트를 전체화면으로 띄우고 싶을 때입니다.
+참고: `/splash`, `/detail`은 Shell 바깥의 최상위 `routes`에 있으므로 원래도 root Navigator에 쌓입니다. 즉 이 두 곳의 `parentNavigatorKey: _rootNavigatorKey`는 동작상 생략해도 같습니다. 의도를 명시하는 표시라고 보면 됩니다. 이 키가 꼭 필요한 경우는 Branch 안에 중첩된 라우트를 전체화면으로 띄우고 싶을 때입니다.
 
 ---
 
@@ -136,7 +135,6 @@ GoRoute(
 | `/study` | `study` | `StudyScreen` | `lib/screens/study/study_screen.dart` | 탭 1 (복습) | 없음 |
 | `/vocab` | `vocab` | `VocabScreen` | `lib/screens/vocab/vocab_screen.dart` | 탭 2 (단어장) | 없음 |
 | `/detail` | `sentenceDetail` | `SentenceDetailScreen` | `lib/screens/analyze/sentence_detail_screen.dart` | root (탭 위 전체화면) | `SentenceAnalysis` 기대 |
-| `/practice` | `practice` | `PronunciationScreen` | `lib/screens/practice/pronunciation_screen.dart` | root (탭 위 전체화면) | `String` 기대 |
 
 탭 라벨은 `root_shell.dart:38-54`에 있습니다: `분석` / `복습` / `단어장`. 경로 이름은 `study`지만 화면에 보이는 라벨은 **"복습"** 입니다.
 
@@ -152,7 +150,6 @@ flowchart TD
       V["탭2 /vocab<br/>VocabScreen"]
     end
     DETAIL["/detail<br/>SentenceDetailScreen<br/>(탭바 위 전체화면)"]
-    PRACTICE["/practice<br/>PronunciationScreen<br/>(탭바 위 전체화면)"]
   end
 
   SPLASH -- "go /analyze" --> A
@@ -160,19 +157,17 @@ flowchart TD
   S -- "go /analyze (빈 상태 버튼)" --> A
   A -- "pushNamed sentenceDetail<br/>extra: SentenceAnalysis" --> DETAIL
   V -- "pushNamed sentenceDetail<br/>extra: SentenceAnalysis" --> DETAIL
-  DETAIL -- "pushNamed practice<br/>extra: String" --> PRACTICE
 ```
 
-전체화면에서 push로 쌓인 상태의 스택 예시 (분석 탭에서 문장 상세 → 발음 연습):
+전체화면에서 push로 쌓인 상태의 스택 예시 (분석 탭에서 문장 상세):
 
 ```
 root Navigator
   [0] RootShell (탭 0 = /analyze 가 보이는 중)
-  [1] SentenceDetailScreen  (/detail)
-  [2] PronunciationScreen   (/practice)   ← 현재 화면, 탭바 안 보임
+  [1] SentenceDetailScreen  (/detail)     ← 현재 화면, 탭바 안 보임
 ```
 
-뒤로 가기를 하면 [2] → [1] → RootShell 순으로 빠지고, RootShell로 돌아오면 원래 탭과 그 상태가 그대로 있습니다.
+뒤로 가기를 하면 [1] → RootShell 순으로 빠지고, RootShell로 돌아오면 원래 탭과 그 상태가 그대로 있습니다.
 
 ---
 
@@ -186,14 +181,12 @@ abstract final class RoutePaths {
   static const study = '/study';
   static const vocab = '/vocab';
   static const sentenceDetail = '/detail';
-  static const practice = '/practice';
 }
 
 abstract final class RouteNames {
   static const splash = 'splash';
   ...
   static const sentenceDetail = 'sentenceDetail';
-  static const practice = 'practice';
 }
 ```
 
@@ -215,7 +208,7 @@ abstract final class RouteNames {
 | 의미 | "이 주소로 **이동**해라". 현재 스택을 그 주소에 맞게 **다시 구성** | "현재 화면 **위에 쌓아라**" |
 | 뒤로 가기 | 이전 화면으로 돌아가지 않음 (스택이 교체됨) | 뒤로 가면 원래 화면으로 돌아옴 |
 | 반환값 | 없음 (`void`) | `Future` (pop 시 결과값을 받을 수 있음) |
-| 이 프로젝트 용도 | 스플래시 → 탭, 탭 → 다른 탭 | 탭 → 전체화면 상세, 상세 → 발음 연습 |
+| 이 프로젝트 용도 | 스플래시 → 탭, 탭 → 다른 탭 | 탭 → 전체화면 상세 |
 
 탭 경로로 `go`하면 go_router가 그 경로가 속한 Branch를 찾아 **해당 탭으로 전환**합니다. 그래서 `context.go(RoutePaths.study)`는 "복습 탭으로 가라"와 같은 효과입니다.
 
@@ -228,7 +221,6 @@ abstract final class RouteNames {
 | `lib/screens/study/study_screen.dart:123` | `context.go(RoutePaths.analyze)` | 복습할 단어가 없을 때 "문장 분석하러 가기" 버튼 → 분석 탭으로 전환 |
 | `lib/screens/analyze/analyze_home_screen.dart:131-134` | `context.pushNamed(RouteNames.sentenceDetail, extra: sentence)` | 분석 결과 문장을 누르면 문장 상세(전체화면) |
 | `lib/screens/vocab/vocab_screen.dart:228` | `context.pushNamed(RouteNames.sentenceDetail, extra: analysis)` | 단어장에 저장된 문장을 누르면 `sentenceService.loadAnalysis(s)`로 `SentenceAnalysis`를 만든 뒤 문장 상세로 (`vocab_screen.dart:224-228`) |
-| `lib/screens/analyze/sentence_detail_screen.dart:92-95` | `context.pushNamed(RouteNames.practice, extra: data.sentence)` | "따라 말해보기" 버튼 → 발음 연습(전체화면) |
 | `lib/layout/root_shell.dart:56-62` | `navigationShell.goBranch(...)` | 하단 탭 클릭 (6장 참고) |
 
 `goNamed`, `context.push`(경로 버전), `context.pop`, `context.replace`는 **현재 코드에 쓰이지 않습니다**.
@@ -236,7 +228,7 @@ abstract final class RouteNames {
 ### 5.2 뒤로 가기는 어떻게 되나
 
 코드 어디에도 `context.pop()`이나 `Navigator.pop()` 호출이 없습니다. 그래도 뒤로 가기가 되는 이유:
-- `SentenceDetailScreen`(`sentence_detail_screen.dart:33`)과 `PronunciationScreen`(`pronunciation_screen.dart:152`)은 `AppBar`를 쓰는데, push로 쌓인 화면이면 Flutter `AppBar`가 **자동으로 뒤로 가기 버튼**을 붙입니다.
+- `SentenceDetailScreen`(`sentence_detail_screen.dart:33`)은 `AppBar`를 쓰는데, push로 쌓인 화면이면 Flutter `AppBar`가 **자동으로 뒤로 가기 버튼**을 붙입니다.
 - Android 시스템 뒤로 가기 / iOS 스와이프 뒤로 가기도 go_router가 Navigator 스택을 보고 처리합니다.
 
 직접 닫고 싶으면 `context.pop()` (go_router 확장)을 쓰면 됩니다. `push`로 연 화면에서 `context.pop(결과값)`을 하면 `await context.pushNamed(...)`가 그 값을 받습니다. 현재 프로젝트는 결과값을 받는 곳이 없습니다.
@@ -273,9 +265,8 @@ void _onTap(int index) {
 // 넘기는 쪽 (analyze_home_screen.dart:131-134)
 context.pushNamed(RouteNames.sentenceDetail, extra: sentence);   // SentenceAnalysis
 
-// 라우터 (router.dart:90, 97)
+// 라우터 (router.dart)
 builder: (context, state) => SentenceDetailScreen(sentence: state.extra),
-builder: (context, state) => PronunciationScreen(target: state.extra),
 
 // 받는 쪽 (sentence_detail_screen.dart:16-28)
 final Object? sentence;
@@ -285,10 +276,6 @@ if (data is! SentenceAnalysis) {
   return Scaffold(... MessageView(title: '문장 정보가 없어요'));
 }
 
-// 받는 쪽 (pronunciation_screen.dart:18, 42, 141-148)
-final Object? target;
-String get _target => widget.target is String ? widget.target as String : '';
-if (_target.isEmpty) { ... MessageView(title: '연습할 문장이 없어요') }
 ```
 
 `extra`는 아무 Dart 객체나 담을 수 있는 칸입니다. 경로 문자열에 넣기 어려운 큰 객체(`SentenceAnalysis`: 문장 + 번역 + 단어 목록, [model.md](./model.md) 참고)를 그대로 넘길 수 있어서 편합니다.
@@ -299,7 +286,7 @@ if (_target.isEmpty) { ... MessageView(title: '연습할 문장이 없어요') }
 2. **딥링크 / 새로고침 시 사라짐**: `extra`는 URL에 포함되지 않고 메모리에만 있습니다. 그래서
    - 외부에서 `/detail` 주소로 바로 들어오면(딥링크) `extra`가 `null`
    - 웹에서 새로고침하거나 브라우저 뒤로/앞으로 하면 `extra`가 유지되지 않을 수 있음 (go_router는 `extraCodec`을 설정하지 않으면 복잡한 객체를 직렬화하지 못함. 이 프로젝트에는 `extraCodec` 설정이 없음)
-   - 이 경우 위의 fallback 화면("문장 정보가 없어요", "연습할 문장이 없어요")이 보입니다.
+   - 이 경우 위의 fallback 화면("문장 정보가 없어요")이 보입니다.
 3. **대안(참고용)**: 딥링크가 필요해지면 `/detail/:id` 같은 경로 파라미터(`state.pathParameters['id']`)나 쿼리(`state.uri.queryParameters`)로 ID만 넘기고, 화면에서 DB/provider로 데이터를 다시 읽는 방식이 일반적입니다. 현재 코드는 그렇게 되어 있지 않습니다.
 
 ---
@@ -332,7 +319,7 @@ if (_target.isEmpty) { ... MessageView(title: '연습할 문장이 없어요') }
    // RouteNames
    static const settings = 'settings';
    ```
-3. 최상위 `routes` 리스트(Shell 바깥, `/detail`·`/practice`와 같은 위치)에 `GoRoute`를 추가합니다.
+3. 최상위 `routes` 리스트(Shell 바깥, `/detail`과 같은 위치)에 `GoRoute`를 추가합니다.
    ```dart
    GoRoute(
      path: RoutePaths.settings,

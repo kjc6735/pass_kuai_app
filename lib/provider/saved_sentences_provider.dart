@@ -1,20 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pass_kuai/database/database.dart';
-import 'package:pass_kuai/provider/saved_sentence_repository_provider.dart';
+import 'package:pass_kuai/model/vocab.dart';
+import 'package:pass_kuai/provider/vocab_service_provider.dart';
 
-class SavedSentencesNotifier extends AsyncNotifier<List<Sentence>> {
+class SavedSentencesNotifier extends AsyncNotifier<List<VocabSentence>> {
   @override
-  Future<List<Sentence>> build() {
-    return ref.watch(savedSentenceRepositoryProvider).findAllSentences();
+  Future<List<VocabSentence>> build() {
+    return ref.watch(vocabServiceProvider).fetchSentences();
   }
 
   Future<void> remove(int sentenceId) async {
     final previous = state.valueOrNull ?? const [];
     state = AsyncData(previous.where((s) => s.id != sentenceId).toList());
     try {
-      await ref
-          .read(savedSentenceRepositoryProvider)
-          .deleteBySentenceId(sentenceId);
+      await ref.read(vocabServiceProvider).deleteSentence(sentenceId);
     } catch (_) {
       state = AsyncData(previous);
       rethrow;
@@ -23,6 +21,6 @@ class SavedSentencesNotifier extends AsyncNotifier<List<Sentence>> {
 }
 
 final savedSentencesProvider =
-    AsyncNotifierProvider<SavedSentencesNotifier, List<Sentence>>(
+    AsyncNotifierProvider<SavedSentencesNotifier, List<VocabSentence>>(
       SavedSentencesNotifier.new,
     );
