@@ -1,50 +1,83 @@
+import 'package:flutter/foundation.dart';
 import 'package:pass_kuai/database/database.dart';
 import 'package:pass_kuai/mapper/word_mapper.dart';
 import 'package:pass_kuai/model/analyze_result.dart';
-import 'package:pass_kuai/repository/saved_sentence_repository.dart';
+import 'package:pass_kuai/model/vocab.dart';
 import 'package:pass_kuai/repository/saved_word_repository.dart';
-import 'package:pass_kuai/repository/sentence_repository.dart';
+import 'package:pass_kuai/repository/vocab_repository.dart';
 import 'package:pass_kuai/repository/word_repository.dart';
-import 'package:pass_kuai/service/sentence_service.dart';
+
+class VocabSourceMissingException implements Exception {
+  const VocabSourceMissingException();
+}
 
 class VocabService {
+  final VocabRepository vocabRepository;
   final AppDatabase database;
   final WordRepository wordRepository;
   final SavedWordRepository savedWordRepository;
-  final SentenceService sentenceService;
-  final SentenceRepository sentenceRepository;
-  final SavedSentenceRepository savedSentenceRepository;
 
   VocabService({
+    required this.vocabRepository,
     required this.database,
     required this.wordRepository,
     required this.savedWordRepository,
-    required this.sentenceService,
-    required this.sentenceRepository,
-    required this.savedSentenceRepository,
   });
 
-  Future<bool> saveWord(WordAnalysis word) {
-    return database.transaction(() async {
-      final wordId = await wordRepository.insertIfAbsent(word.toCompanion());
-      return savedWordRepository.save(wordId);
-    });
+  Future<List<VocabWord>> fetchWords() => vocabRepository.fetchWords();
+
+  Future<List<VocabSentence>> fetchSentences() =>
+      vocabRepository.fetchSentences();
+
+  Future<SaveWordResult> saveWord(
+    SentenceAnalysis sentence,
+    int wordIndex,
+  ) async {
+    final source = sentence.source;
+    if (source == null) throw const VocabSourceMissingException();
+    final result = await vocabRepository.saveWord(source, wordIndex);
+    await _mirrorSave(result.item);
+    return result;
   }
 
-  /// 조회 → 생성 → 저장을 한 트랜잭션으로 묶는다. drift 트랜잭션은 직렬화되므로
-  /// 버튼 연타 등으로 동시에 호출돼도 같은 문장이 sentences에 중복 생성되지 않는다.
-  /// (createSentence의 트랜잭션은 이 바깥 트랜잭션에 합류한다.)
-  ///
-  /// 같은 문장 = 원문이 같은 문장. 다시 분석해 번역·병음이 달라졌어도 원문이 같으면
-  /// 처음 저장한 행을 그대로 쓰고 새 번역은 버린다. 이미 저장돼 있으면 false.
-  Future<bool> saveSentence(SentenceAnalysis analysis) {
-    return database.transaction(() async {
-      final existingId = await sentenceRepository.findIdBySentence(
-        analysis.sentence,
+  Future<SaveSentenceResult?> saveSentence(SentenceAnalysis sentence) async {
+    return switch (sentence.source) {
+      AnalysisSentenceSource source => vocabRepository.saveSentence(source),
+      SavedSentenceSource() => null,
+      null => throw const VocabSourceMissingException(),
+    };
+  }
+
+  Future<void> deleteWord(VocabWord word) async {
+    await vocabRepository.deleteWord(word.id);
+    await _mirrorDelete(word);
+  }
+
+  Future<void> deleteSentence(int id) => vocabRepository.deleteSentence(id);
+
+  Future<void> _mirrorSave(VocabWord word) async {
+    try {
+      await database.transaction(() async {
+        final wordId = await wordRepository.insertIfAbsent(
+          word.toAnalysis().toCompanion(),
+        );
+        await savedWordRepository.save(wordId);
+      });
+    } catch (e, st) {
+      debugPrint('복습용 단어 로컬 저장 실패: $e\n$st');
+    }
+  }
+
+  Future<void> _mirrorDelete(VocabWord word) async {
+    try {
+      final wordId = await wordRepository.findIdByKey(
+        word: word.text,
+        pinyin: word.pinyin,
+        translation: word.meaning,
       );
-      final sentenceId =
-          existingId ?? await sentenceService.createSentence(analysis);
-      return savedSentenceRepository.save(sentenceId);
-    });
+      if (wordId != null) await savedWordRepository.deleteByWordId(wordId);
+    } catch (e, st) {
+      debugPrint('복습용 단어 로컬 삭제 실패: $e\n$st');
+    }
   }
 }

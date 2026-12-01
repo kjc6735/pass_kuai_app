@@ -11,6 +11,18 @@ class Environment {
 
   static const _apiHost = String.fromEnvironment('API_HOST');
 
+  static const kakaoNativeAppKey = String.fromEnvironment(
+    'KAKAO_NATIVE_APP_KEY',
+  );
+
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+  );
+
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
+
   static bool get isProduction => appEnv == 'production';
 
   static bool get logNetwork => !isProduction && !kReleaseMode;
@@ -21,6 +33,8 @@ class Environment {
     if (isProduction) {
       throw StateError('운영 빌드에는 API_URL이 꼭 필요해요.');
     }
-    return Platform.isAndroid ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
+    return Platform.isAndroid
+        ? 'http://10.0.2.2:3000'
+        : 'http://localhost:3000';
   }
 }

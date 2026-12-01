@@ -32,11 +32,18 @@ void main() {
       expect(r.nextReviewAt.difference(today).inDays, 30);
     });
 
-    test('틀리면 몇 단계였든 0단계, 바로 다시 복습 대상', () {
+    test('틀리면 2단계 내려가고 다음 날 0시에 다시 나온다', () {
       final r = reviewWord(level: 4, correct: false, now: evening);
 
+      expect(r.level, 2);
+      expect(r.nextReviewAt, today.add(const Duration(days: 1)));
+      expect(isDue(r.nextReviewAt, evening), isFalse);
+    });
+
+    test('낮은 단계에서 틀려도 0단계 밑으로는 안 내려간다', () {
+      final r = reviewWord(level: 1, correct: false, now: evening);
+
       expect(r.level, 0);
-      expect(isDue(r.nextReviewAt, evening), isTrue);
     });
   });
 

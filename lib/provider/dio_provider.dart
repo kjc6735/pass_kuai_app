@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pass_kuai/api/auth_interceptor.dart';
 import 'package:pass_kuai/api/token_storage.dart';
 import 'package:pass_kuai/config/environment.dart';
+import 'package:pass_kuai/provider/auth_provider.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 
@@ -13,21 +14,31 @@ BaseOptions _baseOptions() => BaseOptions(
   receiveTimeout: const Duration(seconds: 90),
 );
 
+void _addLogging(Dio dio) {
+  if (Environment.logNetwork) {
+    dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true));
+  }
+}
+
+final plainDioProvider = Provider<Dio>((ref) {
+  final dio = Dio(_baseOptions());
+  _addLogging(dio);
+  ref.onDispose(dio.close);
+  return dio;
+});
+
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(_baseOptions());
-  final tokenDio = Dio(_baseOptions());
 
   dio.interceptors.add(
     AuthInterceptor(
       storage: ref.watch(tokenStorageProvider),
-      tokenDio: tokenDio,
-      retryDio: dio,
+      plainDio: ref.watch(plainDioProvider),
+      onSessionExpired: () => ref.read(authProvider.notifier).sessionExpired(),
     ),
   );
-
-  if (Environment.logNetwork) {
-    dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true));
-  }
+  _addLogging(dio);
+  ref.onDispose(dio.close);
 
   return dio;
 });

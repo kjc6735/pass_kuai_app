@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pass_kuai/components/settings_button.dart';
 import 'package:pass_kuai/components/ui.dart';
 import 'package:pass_kuai/database/database.dart';
 import 'package:pass_kuai/provider/saved_words_provider.dart';
@@ -31,6 +32,9 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         _session = session;
         _revealed = false;
       });
+    } catch (e, st) {
+      debugPrint('복습 시작 실패: $e\n$st');
+      if (mounted) _showMessage('복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -45,7 +49,26 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       session.answer(correct: correct);
       _revealed = false;
     });
-    await ref.read(studyServiceProvider).record(word.id, correct: correct);
+    final study = ref.read(studyServiceProvider);
+    try {
+      await study.record(word.id, correct: correct);
+    } catch (e, st) {
+      debugPrint('복습 기록 1차 실패: $e\n$st');
+      try {
+        await study.record(word.id, correct: correct);
+      } catch (e, st) {
+        debugPrint('복습 기록 실패: $e\n$st');
+        if (mounted) {
+          _showMessage("'${word.word}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.");
+        }
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+    );
   }
 
   void _close() => setState(() => _session = null);
@@ -67,14 +90,15 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
                 title: '복습',
                 trailing: inProgress
                     ? TextButton(onPressed: _close, child: const Text('그만하기'))
-                    : null,
+                    : const SettingsButton(),
               ),
               const SizedBox(height: 14),
               Expanded(
                 child: switch (session) {
-                  null => _StartView(onStart: _starting ? null : _start),
+                  null => _StartView(starting: _starting, onStart: _start),
                   StudySession s when s.isDone => _DoneView(
                     count: s.total,
+                    unknown: s.unknown,
                     onClose: _close,
                   ),
                   StudySession s => _CardView(
@@ -94,9 +118,10 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
 }
 
 class _StartView extends ConsumerWidget {
-  const _StartView({required this.onStart});
+  const _StartView({required this.starting, required this.onStart});
 
-  final VoidCallback? onStart;
+  final bool starting;
+  final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,8 +133,12 @@ class _StartView extends ConsumerWidget {
       return MessageView(
         icon: Icons.style_outlined,
         title: '복습할 단어 $due개',
-        body: '뜻을 떠올려 보고, 맞혔는지 스스로 골라 주세요.\n몰랐던 단어는 이번 복습 안에서 다시 나와요.',
-        action: PrimaryButton(label: '복습 시작', onPressed: onStart),
+        body: '뜻을 떠올려 보고, 맞혔는지 스스로 골라 주세요.\n몰랐던 단어는 단어장에 남아 내일 다시 나와요.',
+        action: PrimaryButton(
+          label: '복습 시작',
+          loading: starting,
+          onPressed: onStart,
+        ),
       );
     }
 
@@ -175,6 +204,19 @@ class _CardView extends ConsumerWidget {
             ),
           ],
         ),
+        if (session.unknown > 0) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.replay_rounded, size: 16, color: AppColors.sub),
+              const SizedBox(width: 4),
+              Text(
+                '내일 다시 볼 단어 ${session.unknown}개',
+                style: const TextStyle(fontSize: 13, color: AppColors.sub),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 20),
         Expanded(
           child: Stack(
@@ -228,7 +270,7 @@ class _CardView extends ConsumerWidget {
           PrimaryButton(label: '뜻 보기', onPressed: onReveal),
         const SizedBox(height: 10),
         const Text(
-          '몰랐던 단어는 이번 복습이 끝나기 전에 한 번 더 나와요',
+          '몰랐던 단어는 이번엔 넘어가고 내일 다시 나와요',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.sub),
         ),
@@ -340,9 +382,14 @@ class _CardFace extends ConsumerWidget {
 }
 
 class _DoneView extends StatelessWidget {
-  const _DoneView({required this.count, required this.onClose});
+  const _DoneView({
+    required this.count,
+    required this.unknown,
+    required this.onClose,
+  });
 
   final int count;
+  final int unknown;
   final VoidCallback onClose;
 
   @override
@@ -350,7 +397,9 @@ class _DoneView extends StatelessWidget {
     return MessageView(
       icon: Icons.celebration_outlined,
       title: '오늘 복습 끝!',
-      body: '단어 $count개를 복습했어요.',
+      body: unknown > 0
+          ? '단어 $count개를 복습했어요.\n몰랐던 단어 $unknown개는 내일 다시 나와요.'
+          : '단어 $count개를 복습했어요.',
       action: PrimaryButton(label: '확인', onPressed: onClose),
     );
   }

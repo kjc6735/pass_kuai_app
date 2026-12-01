@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pass_kuai/components/settings_button.dart';
+import 'package:pass_kuai/api/api_error.dart';
 import 'package:pass_kuai/components/sentence_row.dart';
 import 'package:pass_kuai/components/ui.dart';
 import 'package:pass_kuai/components/word_row.dart';
 import 'package:pass_kuai/provider/saved_sentences_provider.dart';
 import 'package:pass_kuai/provider/saved_words_provider.dart';
-import 'package:pass_kuai/provider/sentence_service_provider.dart';
 import 'package:pass_kuai/provider/tts_service_provider.dart';
 import 'package:pass_kuai/router/router.dart';
 import 'package:pass_kuai/theme/app_colors.dart';
@@ -32,7 +33,11 @@ class _VocabScreenState extends ConsumerState<VocabScreen> {
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: PageHeader(subtitle: '모아 둔 표현', title: '단어장'),
+              child: PageHeader(
+                subtitle: '모아 둔 표현',
+                title: '단어장',
+                trailing: SettingsButton(),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
@@ -133,7 +138,7 @@ class _SavedWordList extends ConsumerWidget {
 
     return asyncWords.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorState(message: '$e'),
+      error: (e, _) => _ErrorState(message: friendlyErrorMessage(e)),
       data: (words) {
         if (words.isEmpty) {
           return const _EmptyState(
@@ -145,31 +150,33 @@ class _SavedWordList extends ConsumerWidget {
         return RefreshIndicator(
           onRefresh: () async => ref.invalidate(savedWordsProvider),
           child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            itemCount: words.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, i) {
-              final w = words[i];
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            itemCount: words.length + 1,
+            separatorBuilder: (_, i) => i == 0 ? _gap : _divider,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return _CountHeader(label: '저장한 단어', count: words.length);
+              }
+              final w = words[index - 1];
               return WordRow(
-                text: w.word,
+                text: w.text,
                 pinyin: w.pinyin,
-                meaning: w.translation,
+                meaning: w.meaning,
                 pos: w.pos,
+                boxed: false,
                 actions: [
                   SquareIconButton(
                     icon: Icons.volume_up_rounded,
-                    tooltip: '${w.word} 듣기',
-                    onPressed: () => ref.read(ttsServiceProvider).speak(w.word),
+                    tooltip: '${w.text} 듣기',
+                    onPressed: () => ref.read(ttsServiceProvider).speak(w.text),
                   ),
                   SquareIconButton(
                     icon: Icons.delete_outline,
-                    tooltip: '${w.word} 삭제',
+                    tooltip: '${w.text} 삭제',
                     style: IconTileStyle.outline,
                     onPressed: () async {
                       try {
-                        await ref
-                            .read(savedWordsProvider.notifier)
-                            .remove(w.id);
+                        await ref.read(savedWordsProvider.notifier).remove(w);
                       } catch (_) {
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -200,7 +207,7 @@ class _SavedSentenceList extends ConsumerWidget {
 
     return asyncSentences.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorState(message: '$e'),
+      error: (e, _) => _ErrorState(message: friendlyErrorMessage(e)),
       data: (sentences) {
         if (sentences.isEmpty) {
           return const _EmptyState(
@@ -212,21 +219,22 @@ class _SavedSentenceList extends ConsumerWidget {
         return RefreshIndicator(
           onRefresh: () async => ref.invalidate(savedSentencesProvider),
           child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            itemCount: sentences.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, i) {
-              final s = sentences[i];
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            itemCount: sentences.length + 1,
+            separatorBuilder: (_, i) => i == 0 ? _gap : _divider,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return _CountHeader(label: '저장한 문장', count: sentences.length);
+              }
+              final s = sentences[index - 1];
               return SentenceRow(
                 sentence: s.sentence,
                 translation: s.translation,
-                onTap: () async {
-                  final analysis = await ref
-                      .read(sentenceServiceProvider)
-                      .loadAnalysis(s);
-                  if (!context.mounted) return;
-                  context.pushNamed(RouteNames.sentenceDetail, extra: analysis);
-                },
+                boxed: false,
+                onTap: () => context.pushNamed(
+                  RouteNames.sentenceDetail,
+                  extra: s.toAnalysis(),
+                ),
                 actions: [
                   SquareIconButton(
                     icon: Icons.delete_outline,
@@ -254,6 +262,37 @@ class _SavedSentenceList extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+const _gap = SizedBox(height: 4);
+const _divider = Divider(height: 1, thickness: 1, color: AppColors.line);
+
+class _CountHeader extends StatelessWidget {
+  final String label;
+  final int count;
+  const _CountHeader({required this.label, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 17, fontWeight: AppWeights.title),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$count개',
+            style: const TextStyle(fontSize: 13, color: AppColors.sub),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,18 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pass_kuai/database/database.dart';
-import 'package:pass_kuai/provider/saved_word_repository_provider.dart';
+import 'package:pass_kuai/model/vocab.dart';
+import 'package:pass_kuai/provider/vocab_service_provider.dart';
 
-class SavedWordsNotifier extends AsyncNotifier<List<Word>> {
+class SavedWordsNotifier extends AsyncNotifier<List<VocabWord>> {
   @override
-  Future<List<Word>> build() {
-    return ref.watch(savedWordRepositoryProvider).findAllWords();
+  Future<List<VocabWord>> build() {
+    return ref.watch(vocabServiceProvider).fetchWords();
   }
 
-  Future<void> remove(int wordId) async {
+  Future<void> remove(VocabWord word) async {
     final previous = state.valueOrNull ?? const [];
-    state = AsyncData(previous.where((w) => w.id != wordId).toList());
+    state = AsyncData(previous.where((w) => w.id != word.id).toList());
     try {
-      await ref.read(savedWordRepositoryProvider).deleteByWordId(wordId);
+      await ref.read(vocabServiceProvider).deleteWord(word);
     } catch (_) {
       state = AsyncData(previous);
       rethrow;
@@ -21,6 +21,6 @@ class SavedWordsNotifier extends AsyncNotifier<List<Word>> {
 }
 
 final savedWordsProvider =
-    AsyncNotifierProvider<SavedWordsNotifier, List<Word>>(
+    AsyncNotifierProvider<SavedWordsNotifier, List<VocabWord>>(
       SavedWordsNotifier.new,
     );

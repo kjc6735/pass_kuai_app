@@ -3,17 +3,18 @@ import 'package:pass_kuai/theme/app_colors.dart';
 
 abstract final class AppTheme {
   static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: AppColors.primary,
-      onPrimary: Colors.white,
-      surface: AppColors.surface,
-      onSurface: AppColors.ink,
-      surfaceTint: Colors.transparent,
-      error: AppColors.error,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppColors.primary,
+          onPrimary: Colors.white,
+          surface: AppColors.surface,
+          onSurface: AppColors.ink,
+          surfaceTint: Colors.transparent,
+          error: AppColors.error,
+        );
 
     final base = ThemeData(
       useMaterial3: true,
@@ -48,7 +49,9 @@ abstract final class AppTheme {
           disabledBackgroundColor: AppColors.track,
           disabledForegroundColor: AppColors.sub,
           minimumSize: const Size.fromHeight(56),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: _t(fontSize: 18, fontWeight: AppWeights.title),
         ),
       ),
@@ -57,7 +60,9 @@ abstract final class AppTheme {
           foregroundColor: AppColors.inkSoft,
           minimumSize: const Size.fromHeight(56),
           side: const BorderSide(color: AppColors.border, width: 2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: _t(fontSize: 17, fontWeight: AppWeights.title),
         ),
       ),
@@ -71,10 +76,16 @@ abstract final class AppTheme {
         filled: true,
         fillColor: AppColors.inputFill,
         hintStyle: _t(color: AppColors.faint),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.inputBorder, width: 1.5),
+          borderSide: const BorderSide(
+            color: AppColors.inputBorder,
+            width: 1.5,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -89,7 +100,11 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.ink,
-        contentTextStyle: _t(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+        contentTextStyle: _t(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -121,10 +136,11 @@ abstract final class AppTheme {
   }
 }
 
-TextStyle _t({double? fontSize, FontWeight? fontWeight, Color? color}) => TextStyle(
-  fontFamily: AppFonts.family,
-  fontFamilyFallback: AppFonts.fallback,
-  fontSize: fontSize,
-  fontWeight: fontWeight,
-  color: color,
-);
+TextStyle _t({double? fontSize, FontWeight? fontWeight, Color? color}) =>
+    TextStyle(
+      fontFamily: AppFonts.family,
+      fontFamilyFallback: AppFonts.fallback,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+    );

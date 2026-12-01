@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pass_kuai/components/settings_button.dart';
 import 'package:pass_kuai/api/api_error.dart';
 import 'package:pass_kuai/components/sentence_row.dart';
 import 'package:pass_kuai/components/ui.dart';
@@ -69,11 +70,15 @@ class _AnalyzeHomeScreenState extends ConsumerState<AnalyzeHomeScreen> {
               const PageHeader(
                 subtitle: '오늘도 한 문장씩',
                 title: '문장 분석',
-                trailing: _LogoTile(),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [SettingsButton(), SizedBox(width: 8), _LogoTile()],
+                ),
               ),
               const SizedBox(height: 16),
               const _DueCard(),
-              AppCard(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -112,7 +117,9 @@ class _AnalyzeHomeScreenState extends ConsumerState<AnalyzeHomeScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              if (sentences.isEmpty)
+              if (_isLoading)
+                const _AnalyzingView()
+              else if (sentences.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Text(
@@ -123,21 +130,117 @@ class _AnalyzeHomeScreenState extends ConsumerState<AnalyzeHomeScreen> {
                 )
               else ...[
                 SectionTitle('분석 결과', trailing: '문장 ${sentences.length}개'),
-                const SizedBox(height: 12),
-                for (final sentence in sentences) ...[
+                const SizedBox(height: 4),
+                for (final (i, sentence) in sentences.indexed) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.line,
+                    ),
                   SentenceRow(
                     sentence: sentence.sentence,
                     translation: sentence.translation,
+                    boxed: false,
                     onTap: () => context.pushNamed(
                       RouteNames.sentenceDetail,
                       extra: sentence,
                     ),
                   ),
-                  const SizedBox(height: 10),
                 ],
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnalyzingView extends StatefulWidget {
+  const _AnalyzingView();
+
+  @override
+  State<_AnalyzingView> createState() => _AnalyzingViewState();
+}
+
+class _AnalyzingViewState extends State<_AnalyzingView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      label: '문장을 분석하고 있어요',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionTitle('분석 중'),
+          const SizedBox(height: 4),
+          const Text(
+            '번역과 교정, 설명까지 만드느라 몇 초 걸릴 수 있어요.',
+            style: TextStyle(fontSize: 13, color: AppColors.sub),
+          ),
+          const SizedBox(height: 16),
+          ExcludeSemantics(
+            child: FadeTransition(
+              opacity: Tween(begin: 0.45, end: 1.0).animate(_pulse),
+              child: Column(
+                children: [
+                  for (var i = 0; i < 2; i++) ...[
+                    if (i > 0)
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: AppColors.line,
+                      ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _SkeletonBar(widthFactor: 0.7, height: 22),
+                          SizedBox(height: 10),
+                          _SkeletonBar(widthFactor: 0.5, height: 14),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonBar extends StatelessWidget {
+  const _SkeletonBar({required this.widthFactor, required this.height});
+
+  final double widthFactor;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      widthFactor: widthFactor,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: AppColors.track,
+          borderRadius: BorderRadius.circular(8),
         ),
       ),
     );
