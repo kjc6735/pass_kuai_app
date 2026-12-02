@@ -91,9 +91,9 @@
 - [x] 로그인 상태 provider(`authProvider`: 로그인 여부, `user`, `agreementsRequired`)
 - [x] `TokenStorage`를 access + refresh 저장으로 변경
 - [x] `AuthInterceptor`: `/auth/device` 자동 발급 제거 → 401이면 `/auth/refresh`, 실패하면 로그인 화면으로. 동시에 여러 401이 와도 refresh는 한 번만
-- [ ] 소셜 SDK 연동 → `POST /auth/social/:provider`
+- [x] 소셜 SDK 연동 → `POST /auth/social/:provider`
   - [x] 카카오 (`kakao_flutter_sdk_user`). 키 설정: `KAKAO_NATIVE_APP_KEY` dart-define(앱·Android) + `ios/Flutter/Kakao.xcconfig`(iOS)
-  - [ ] Apple (`sign_in_with_apple`), Google (`google_sign_in`). 지금은 버튼만 있고 "준비 중" 안내
+  - [x] Apple (`sign_in_with_apple`), Google (`google_sign_in`). Apple 버튼은 지원하는 기기에서만 보임. 실제 기기 확인은 출시 체크리스트에서
   - iOS는 Apple 로그인 필수. Android에서 Apple 버튼을 숨길지 정하기
   - 각 회사 공식 버튼·로고 리소스로 교체 (지금 로그인 화면의 로고는 임시)
 - [x] 약관 동의 화면 → `POST /me/agreements` (약관 내용 보기 링크는 아직 없음)
@@ -108,8 +108,8 @@
 - [x] `docs/architecture/` 다시 쓰기 (`table.md`는 `api.md`로 바꿈)
 
 ### Step 3. 남은 화면 (1차 범위)
-- [ ] **문장 카드 + 받아쓰기 + 틀린 것 다시 하기** (캔버스 5번 줄, 서버 API 있음)
-- [ ] **설정 · 계정 삭제** (캔버스 7번 줄). 각 탭 헤더 오른쪽 위 프로필 아이콘으로 진입. 로그아웃, 약관 보기, 계정 삭제(30일 유예 안내, 삭제 이유 선택)
+- [ ] **문장 카드 + 받아쓰기 + 틀린 것 다시 하기** (캔버스 5번 줄, 서버 API 있음). 1차 출시에 넣을지 정하기
+- [x] **설정 · 계정 삭제** (캔버스 7번 줄). 각 탭 헤더 오른쪽 위 프로필 아이콘으로 진입. 로그아웃, 약관 보기, 계정 삭제(30일 유예 안내, 삭제 이유 선택)
 - [ ] 5장 백로그의 "바로 해도 좋은 것" 중 출시 전에 할 것 고르기
 
 ### Step 4. 정해 주셔야 할 것
@@ -132,14 +132,20 @@
    - [ ] 서버 로그 `invalid analyze result` 빈도. 자주 걸리면 정규화 규칙 추가나 형식 오류만 자동 재시도 검토
 
 ### 출시 체크리스트
-- [ ] 앱 아이콘 / 스플래시 최종본
-- [ ] 하루 사용량 DB 저장 여부 다시 검토 (서버 재시작하면 한도가 초기화됨)
-- [ ] 운영 빌드에 `API_URL=https://passkuai.com/api`, `APP_ENV=production` 지정. 없으면 첫 API 호출 때 에러(`Environment.baseUrl`)
-- [ ] Android 서명(`android/key.properties`) 확인, iOS 서명·프로비저닝
-- [ ] Android Gradle/AGP 버전 올리기 (지금 Flutter는 Gradle 9.3.1 이상을 요구해서 Android 빌드가 실패함)
-- [ ] `version` 올리기 (`pubspec.yaml`)
+- [x] 앱 아이콘 (`assets/icon/`, `flutter_launcher_icons`)
+- [ ] 스플래시 최종본 (Android `launch_background.xml`은 아직 기본값)
+- [ ] 하루 사용량 DB 저장 여부 다시 검토 (서버 재시작하면 한도가 초기화됨. 2026-11-28에 "나중에"로 정함)
+- [x] 운영 빌드에 `API_URL=https://passkuai.com/api`, `APP_ENV=production` 지정. 없으면 첫 API 호출 때 에러(`Environment.baseUrl`)
+  - 빌드: `flutter build appbundle --dart-define-from-file=config/env.json` (2026-12-02 빌드 성공)
+  - 도메인은 `passkuai.com`으로 정함 (2026-12-02). `config/env.json`의 `API_URL`을 `https://passkuai.com/api`로 맞춤
+- [x] Android 서명(`android/key.properties`). 릴리스 번들이 업로드 키로 서명됨 (2026-12-02)
+- [ ] iOS 서명·프로비저닝
+- [x] Android Gradle/AGP 버전 올리기 (Gradle 9.5.0, AGP 9.3.1)
+- [ ] `flutter_tts`가 Kotlin Gradle Plugin을 써서 빌드 경고가 남. 지금은 빌드되지만 앞으로 Flutter 버전에서 실패할 수 있으니 플러그인 업데이트 확인
+- [ ] `version` 정하기 (`pubspec.yaml`, 지금 `1.0.0+3`). 스토어에 올릴 때마다 `+` 뒤 숫자 올리기
 - [ ] 서버 운영 환경 변수: `JWT_SECRET`, `KAKAO_APP_ID`, `GOOGLE_CLIENT_IDS`, `APPLE_*`, `TERMS_URL`, `PRIVACY_URL`
 - [ ] 개인정보 처리방침 + 이용약관 (문장을 서버로 보냄, 국외 이전, 소셜 계정 정보, 계정 삭제 30일 유예). 약관은 노션 공개 페이지, 앱 안에서 열 수 있게
+  - 초안 작성됨 (2026-12-01). 빈칸 채우고 공개 → 서버 `TERMS_URL`·`PRIVACY_URL`. 설정 화면 링크는 이 값을 씀
 - [ ] 앱 안 계정 삭제 동작 확인 (App Store 심사 필수)
 - [ ] 소셜 로그인: 각 회사 공식 버튼 리소스 사용, iOS는 Apple 로그인 포함, Apple 계정 삭제 시 연결 해제(서버 구현됨) 동작 확인
 
