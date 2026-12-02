@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pass_kuai/model/analyze_result.dart';
+import 'package:pass_kuai/model/auth.dart';
 import 'package:pass_kuai/model/vocab.dart';
+import 'package:pass_kuai/provider/auth_provider.dart';
 import 'package:pass_kuai/provider/vocab_service_provider.dart';
 import 'package:pass_kuai/screens/analyze/sentence_detail_screen.dart';
 import 'package:pass_kuai/service/vocab_service.dart';
@@ -52,6 +54,12 @@ class _SlowVocabService extends Fake implements VocabService {
   }
 }
 
+class _LoggedInAuth extends AuthNotifier {
+  @override
+  Future<AuthUser?> build() async =>
+      const AuthUser(id: 'u1', provider: 'kakao', agreementsRequired: false);
+}
+
 void main() {
   const analysis = SentenceAnalysis(
     sentence: '你好',
@@ -77,7 +85,10 @@ void main() {
     final fake = _SlowVocabService();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [vocabServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          vocabServiceProvider.overrideWithValue(fake),
+          authProvider.overrideWith(_LoggedInAuth.new),
+        ],
         child: const MaterialApp(
           home: SentenceDetailScreen(sentence: analysis),
         ),
@@ -170,7 +181,10 @@ void main() {
       ];
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [vocabServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          vocabServiceProvider.overrideWithValue(fake),
+          authProvider.overrideWith(_LoggedInAuth.new),
+        ],
         child: const MaterialApp(
           home: SentenceDetailScreen(sentence: analysis),
         ),
@@ -314,7 +328,10 @@ void main() {
     final fake = _SlowVocabService();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [vocabServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          vocabServiceProvider.overrideWithValue(fake),
+          authProvider.overrideWith(_LoggedInAuth.new),
+        ],
         child: MaterialApp(
           home: SentenceDetailScreen(
             sentence: const VocabSentence(
@@ -349,7 +366,10 @@ void main() {
     final fake = _SlowVocabService();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [vocabServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          vocabServiceProvider.overrideWithValue(fake),
+          authProvider.overrideWith(_LoggedInAuth.new),
+        ],
         child: MaterialApp(
           home: SentenceDetailScreen(
             sentence: const VocabSentence(
