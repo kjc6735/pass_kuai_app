@@ -1,11 +1,8 @@
-import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pass_kuai/main.dart';
-import 'package:pass_kuai/provider/db_provider.dart';
-import 'package:pass_kuai/database/database.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -24,15 +21,7 @@ void main() {
   }
 
   testWidgets('분석 → 단어/문장 저장 → 단어장에 표시', (tester) async {
-    final db = AppDatabase(NativeDatabase.memory());
-    addTearDown(() async => db.close());
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [dbProvider.overrideWithValue(db)],
-        child: const App(),
-      ),
-    );
+    await tester.pumpWidget(const ProviderScope(child: App()));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), '你好');
