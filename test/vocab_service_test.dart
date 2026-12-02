@@ -1,18 +1,13 @@
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pass_kuai/database/database.dart';
 import 'package:pass_kuai/model/analyze_result.dart';
 import 'package:pass_kuai/model/vocab.dart';
-import 'package:pass_kuai/repository/saved_word_repository.dart';
 import 'package:pass_kuai/repository/vocab_repository.dart';
-import 'package:pass_kuai/repository/word_repository.dart';
 import 'package:pass_kuai/service/vocab_service.dart';
 
 class _FakeVocabRepository extends Fake implements VocabRepository {
   final wordCalls = <(SentenceSource, int)>[];
   final sentenceCalls = <AnalysisSentenceSource>[];
   final deletedWords = <int>[];
-  bool created = true;
 
   static const word = VocabWord(
     id: 11,
@@ -25,7 +20,7 @@ class _FakeVocabRepository extends Fake implements VocabRepository {
   @override
   Future<SaveWordResult> saveWord(SentenceSource source, int wordIndex) async {
     wordCalls.add((source, wordIndex));
-    return SaveWordResult(item: word, created: created);
+    return const SaveWordResult(item: word, created: true);
   }
 
   @override
@@ -43,8 +38,6 @@ class _FakeVocabRepository extends Fake implements VocabRepository {
 }
 
 void main() {
-  late AppDatabase db;
-  late SavedWordRepository savedWordRepo;
   late _FakeVocabRepository repo;
   late VocabService vocab;
 
@@ -56,20 +49,11 @@ void main() {
   );
 
   setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    savedWordRepo = SavedWordRepository(database: db);
     repo = _FakeVocabRepository();
-    vocab = VocabService(
-      vocabRepository: repo,
-      database: db,
-      wordRepository: WordRepository(database: db),
-      savedWordRepository: savedWordRepo,
-    );
+    vocab = VocabService(vocabRepository: repo);
   });
 
-  tearDown(() async => db.close());
-
-  test('분석 결과의 단어는 분석 id와 번호로 서버에 저장하고 복습용으로 로컬에도 넣는다', () async {
+  test('분석 결과의 단어는 분석 id와 번호로 서버에 저장한다', () async {
     expect((await vocab.saveWord(fromAnalysis, 1)).created, isTrue);
 
     final (source, index) = repo.wordCalls.single;
@@ -77,18 +61,6 @@ void main() {
     expect((source as AnalysisSentenceSource).analysisId, 'a1');
     expect(source.sentenceIndex, 2);
     expect(index, 1);
-
-    final local = await savedWordRepo.findAllWords();
-    expect(local.single.word, '你');
-    expect(local.single.translation, '너');
-  });
-
-  test('서버에 이미 있던 단어도 로컬 복습 목록에는 한 번만 들어간다', () async {
-    repo.created = false;
-    expect((await vocab.saveWord(fromAnalysis, 0)).created, isFalse);
-    expect((await vocab.saveWord(fromAnalysis, 0)).created, isFalse);
-
-    expect(await savedWordRepo.findAllWords(), hasLength(1));
   });
 
   test('단어장 문장에서 저장하면 문장 id와 위치로 보낸다', () async {
@@ -137,13 +109,10 @@ void main() {
     expect(repo.sentenceCalls, isEmpty);
   });
 
-  test('단어를 지우면 서버와 로컬 복습 목록에서 함께 빠진다', () async {
-    await vocab.saveWord(fromAnalysis, 0);
-
+  test('단어를 지우면 서버에 id로 삭제를 요청한다', () async {
     await vocab.deleteWord(_FakeVocabRepository.word);
 
     expect(repo.deletedWords, [11]);
-    expect(await savedWordRepo.findAllWords(), isEmpty);
   });
 
   group('모델 파싱', () {

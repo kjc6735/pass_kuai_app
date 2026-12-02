@@ -1,17 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pass_kuai/provider/saved_word_repository_provider.dart';
+import 'package:pass_kuai/provider/auth_provider.dart';
+import 'package:pass_kuai/provider/review_repository_provider.dart';
+import 'package:pass_kuai/provider/saved_words_provider.dart';
 import 'package:pass_kuai/provider/today_provider.dart';
 import 'package:pass_kuai/service/study_service.dart';
 
 final studyServiceProvider = Provider<StudyService>((ref) {
-  return StudyService(
-    savedWordRepository: ref.watch(savedWordRepositoryProvider),
-    now: ref.watch(clockProvider),
-  );
+  return StudyService(reviewRepository: ref.watch(reviewRepositoryProvider));
 });
 
-/// 오늘 복습할 단어 수. 날짜가 바뀌면 [todayProvider]가 바뀌어 새 기준으로 다시 구독한다.
-final dueCountProvider = StreamProvider.autoDispose<int>((ref) {
-  final today = ref.watch(todayProvider);
-  return ref.watch(studyServiceProvider).watchDueCount(today);
+final dueCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  ref.watch(todayProvider);
+  final userId = ref.watch(authProvider.select((a) => a.valueOrNull?.id));
+  if (userId == null) return 0;
+  try {
+    await ref.watch(savedWordsProvider.future);
+  } catch (_) {}
+  return ref.watch(studyServiceProvider).fetchDueCount();
 });

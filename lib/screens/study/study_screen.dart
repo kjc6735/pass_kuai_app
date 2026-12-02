@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pass_kuai/components/settings_button.dart';
 import 'package:pass_kuai/components/ui.dart';
-import 'package:pass_kuai/database/database.dart';
+import 'package:pass_kuai/model/vocab.dart';
 import 'package:pass_kuai/provider/saved_words_provider.dart';
 import 'package:pass_kuai/provider/study_service_provider.dart';
 import 'package:pass_kuai/provider/tts_service_provider.dart';
@@ -59,10 +59,11 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       } catch (e, st) {
         debugPrint('복습 기록 실패: $e\n$st');
         if (mounted) {
-          _showMessage("'${word.word}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.");
+          _showMessage("'${word.text}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.");
         }
       }
     }
+    if (mounted) ref.invalidate(dueCountProvider);
   }
 
   void _showMessage(String message) {
@@ -298,13 +299,13 @@ class _BackCard extends StatelessWidget {
 class _CardFace extends ConsumerWidget {
   const _CardFace({required this.word, required this.revealed});
 
-  final Word word;
+  final VocabWord word;
   final bool revealed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final syllables = word.syllables;
-    final chars = word.word.characters.toList();
+    final chars = word.text.characters.toList();
     final colored = revealed && syllables.length == chars.length;
     const hanziStyle = TextStyle(
       fontSize: 76,
@@ -332,7 +333,7 @@ class _CardFace extends ConsumerWidget {
                     ],
                   ),
                 )
-              : Text(word.word, style: hanziStyle),
+              : Text(word.text, style: hanziStyle),
         ),
         const SizedBox(height: 14),
         if (revealed) ...[
@@ -353,7 +354,7 @@ class _CardFace extends ConsumerWidget {
             color: AppColors.track,
           ),
           Text(
-            word.translation,
+            word.meaning,
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: AppWeights.label),
           ),
@@ -366,10 +367,10 @@ class _CardFace extends ConsumerWidget {
           ],
           const SizedBox(height: 22),
           IconTileButton(
-            tooltip: '${word.word} 듣기',
+            tooltip: '${word.text} 듣기',
             icon: Icons.volume_up_rounded,
             size: 56,
-            onPressed: () => ref.read(ttsServiceProvider).speak(word.word),
+            onPressed: () => ref.read(ttsServiceProvider).speak(word.text),
           ),
         ] else
           const Text(

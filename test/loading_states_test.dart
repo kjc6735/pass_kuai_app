@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pass_kuai/database/database.dart';
 import 'package:pass_kuai/model/analyze_result.dart';
 import 'package:pass_kuai/model/vocab.dart';
 import 'package:pass_kuai/provider/analyze_repository_provider.dart';
@@ -37,7 +36,7 @@ class _FakeStudyService extends Fake implements StudyService {
   @override
   Future<void> record(int wordId, {required bool correct}) async {
     recordCalls++;
-    if (recordFails) throw StateError('db closed');
+    if (recordFails) throw StateError('network');
   }
 }
 
@@ -52,13 +51,7 @@ AnalyzeResult _result(String sentence) => AnalyzeResult(
   ],
 );
 
-const _word = Word(
-  id: 1,
-  word: '你',
-  translation: '너',
-  pinyin: 'nǐ',
-  syllables: [],
-);
+const _word = VocabWord(id: 1, text: '你', pinyin: 'nǐ', meaning: '너');
 
 void main() {
   group('문장 분석 화면', () {
@@ -68,7 +61,7 @@ void main() {
         ProviderScope(
           overrides: [
             analyzeRepositoryProvider.overrideWithValue(repo),
-            dueCountProvider.overrideWith((ref) => Stream.value(0)),
+            dueCountProvider.overrideWith((ref) async => 0),
           ],
           child: const MaterialApp(home: AnalyzeHomeScreen()),
         ),
@@ -127,7 +120,7 @@ void main() {
         ProviderScope(
           overrides: [
             studyServiceProvider.overrideWithValue(study),
-            dueCountProvider.overrideWith((ref) => Stream.value(1)),
+            dueCountProvider.overrideWith((ref) async => 1),
             vocabServiceProvider.overrideWithValue(_EmptyVocabService()),
           ],
           child: const MaterialApp(home: StudyScreen()),
@@ -156,7 +149,7 @@ void main() {
 
       await tester.tap(find.text('복습 시작'));
       await tester.pump();
-      study.startGate!.completeError(StateError('db closed'));
+      study.startGate!.completeError(StateError('network'));
       await tester.pumpAndSettle();
 
       expect(find.text('복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
@@ -166,8 +159,7 @@ void main() {
 
     testWidgets('복습 기록이 실패하면 한 번 더 시도하고, 그래도 안 되면 알린다', (tester) async {
       final study = await pump(tester);
-      study.startGate = Completer()
-        ..complete(StudySession(const [_word]));
+      study.startGate = Completer()..complete(StudySession(const [_word]));
       study.recordFails = true;
 
       await tester.tap(find.text('복습 시작'));
