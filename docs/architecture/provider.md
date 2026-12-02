@@ -1,133 +1,108 @@
 # Provider (Riverpod) 사용 방식
 
-> 이 문서는 `lib/provider/*.dart`, `lib/main.dart`, `lib/layout/root_shell.dart`, `lib/screens/**` 코드를 직접 읽고 정리한 것입니다.
-> 2026-11-19 정리 반영
-> - 이름·위치: `workdRepositoryProvider` → `wordRepositoryProvider`, `sentenceWordsRepositoryProvider` → `sentenceWordRepositoryProvider`, `tts_provider.dart` → `tts_service_provider.dart`, Notifier 파일 분리, 모든 provider 타입 명시, provider 본문 의존성 `ref.watch`
-> - 버그 수정: 자정이 지나도 복습 개수 기준일이 안 바뀌던 문제 → `todayProvider`/`clockProvider` 추가(`lib/provider/today_provider.dart`), `RootShell`이 앱 복귀 시 날짜 갱신
-> 관련 문서: [repository.md](./repository.md) · [model.md](./model.md) · [router.md](./router.md) · [table.md](./table.md)
+> 2026-12-02 다시 씀. 기기 DB provider(`dbProvider`, DB repository·`SentenceService` provider)를 없앴고, 로그인(`authProvider`)·약관·복습(`reviewRepositoryProvider`) provider를 반영했습니다. `dueCountProvider`는 drift 스트림에서 서버 조회(`FutureProvider`)로 바뀌었습니다.
+> 참조는 줄번호 대신 `파일경로` + 이름으로 적습니다.
+>
+> 관련 문서: [api.md](./api.md) · [repository.md](./repository.md) · [model.md](./model.md) · [router.md](./router.md)
 
 ## 0. 버전과 시작점
 
-- `pubspec.yaml:41` → `flutter_riverpod: ^2.6.1` (lock 파일 기준 실제 버전 `2.6.1`)
-- 코드 생성(`riverpod_annotation`, `@riverpod`)은 **쓰지 않음**. 모든 provider를 손으로 `final xxxProvider = ...` 형태로 선언합니다.
-- 앱 루트: `lib/main.dart:8`
-
-```dart
-runApp(const ProviderScope(child: App()));
-```
-
-`ProviderScope`가 모든 provider의 상태를 담는 컨테이너입니다. `overrides`는 사용하지 않습니다. 앱 전체에 `ProviderScope`가 하나뿐이라서, provider 인스턴스도 앱 전체에서 하나씩만 생깁니다(사실상 싱글톤).
+- `flutter_riverpod: ^2.6.1`. 코드 생성(`@riverpod`)은 쓰지 않고 모든 provider를 `final xxxProvider = ...`로 직접 선언합니다.
+- 앱 루트(`lib/main.dart`): `runApp(const ProviderScope(child: App()))`. 앱에서는 `overrides`를 쓰지 않고, 테스트에서만 씁니다.
+- `App`은 `ref.watch(routerProvider)`로 라우터를 받습니다([router.md](./router.md)).
 
 ### `lib/provider/` 파일 규칙
 
-- **provider 선언만** 둡니다. Repository/Service 클래스 구현은 `lib/repository/`, `lib/service/` 에 있습니다.
-- 파일 이름은 `<만드는 것>_provider.dart` (점은 확장자 하나만).
-  - 객체를 만들어 주는 provider: `word_repository_provider.dart`, `vocab_service_provider.dart`, `tts_service_provider.dart` …
-  - 화면 상태(Notifier): `saved_words_provider.dart`, `saved_sentences_provider.dart`
-- 예외: `dio_provider.dart` 안의 `tokenStorageProvider`, `study_service_provider.dart` 안의 `dueCountProvider`, `today_provider.dart` 안의 `clockProvider` 는 짝이 되는 provider와 같은 파일에 둡니다.
+- **provider 선언만** 둡니다. 클래스 구현은 `lib/repository/`, `lib/service/`에 있습니다.
+  - 예외: 상태를 가진 Notifier(`AuthNotifier`, `SavedWordsNotifier`, `SavedSentencesNotifier`, `TodayNotifier`)는 provider와 같은 파일에 둡니다.
+- 파일 이름은 `<만드는 것>_provider.dart`.
+- 짝이 되는 provider는 한 파일에 둡니다: `dio_provider.dart`(`tokenStorageProvider`·`plainDioProvider`·`dioProvider`), `study_service_provider.dart`(`studyServiceProvider`·`dueCountProvider`), `today_provider.dart`(`clockProvider`·`todayProvider`).
 
 ---
 
-## 1. Riverpod 기초를 이 프로젝트 코드로 보기
+## 1. 이 프로젝트에서 쓰는 provider 종류
 
-이 프로젝트에서 실제로 쓰는 provider 종류는 아래 네 가지뿐입니다. (`FutureProvider`, `StateProvider`, `StateNotifierProvider`, `.family`는 쓰지 않습니다.)
+### 1-1. `Provider<T>`: 객체 하나를 만들어 주입
 
-### 1-1. `Provider<T>`: 객체 하나를 만들어서 나눠 주기
-
-값이 바뀌지 않는 객체(DB, Dio, Repository, Service)를 만들 때 씁니다. 처음 누가 읽을 때 한 번 만들어지고, 그 뒤로는 같은 인스턴스를 돌려줍니다.
+Dio, repository, service처럼 바뀌지 않는 객체를 만듭니다. 처음 읽을 때 한 번 만들고 계속 같은 인스턴스를 줍니다. 본문의 `ref.watch`로 다른 provider를 받아 생성자에 넣는 것이 이 프로젝트의 의존성 주입입니다.
 
 ```dart
-// lib/provider/db_provider.dart:4
-final dbProvider = Provider<AppDatabase>((ref) {
-  return AppDatabase();
-});
-
-// lib/provider/word_repository_provider.dart:5
-final wordRepositoryProvider = Provider<WordRepository>((ref) {
-  return WordRepository(database: ref.watch(dbProvider));   // 다른 provider를 받아서 주입
+// lib/provider/review_repository_provider.dart
+final reviewRepositoryProvider = Provider<ReviewRepository>((ref) {
+  return ReviewRepository(dio: ref.watch(dioProvider));
 });
 ```
 
-provider 본문의 `ref`로 다른 provider를 꺼내 생성자에 넣어 줍니다. 이 프로젝트에서는 이 방식이 **의존성 주입(DI) 역할**을 합니다.
+### 1-2. `AsyncNotifierProvider`: 비동기로 불러온 값 + 바꾸는 메서드
 
-### 1-2. `StreamProvider.autoDispose<T>`: Stream을 구독해서 화면에 계속 반영하기
+| provider | 상태 | 메서드 |
+|---|---|---|
+| `authProvider` | `AuthUser?` (null이면 로그아웃) | `loginWithKakao`·`loginWithGoogle`·`loginWithApple`, `reloadUser`, `logout`, `deleteAccount`, `sessionExpired` |
+| `savedWordsProvider` | `List<VocabWord>` | `remove(word)` |
+| `savedSentencesProvider` | `List<VocabSentence>` | `remove(sentenceId)` |
 
-```dart
-// lib/provider/study_service_provider.dart:14
-final dueCountProvider = StreamProvider.autoDispose<int>((ref) {
-  final today = ref.watch(todayProvider);                 // 날짜가 바뀌면 provider가 다시 만들어짐
-  return ref.watch(studyServiceProvider).watchDueCount(today);
-});
-```
-
-`watchDueCount(day)`는 drift의 `watchSingle()` 스트림입니다(`lib/repository/saved_word_repository.dart:62-68`). DB의 해당 테이블이 바뀌면 새 값이 자동으로 들어오고, 이 provider를 `watch`하는 위젯도 자동으로 다시 그려집니다. 값은 `AsyncValue<int>`로 감싸져 있으며, 화면에서는 `.valueOrNull ?? 0`으로 꺼내 씁니다.
-
-drift `watch`는 **테이블이 바뀔 때만** 다시 실행되고, 기준 시각("그날 23:59:59.999")은 구독할 때 쿼리 파라미터로 고정됩니다. 그래서 날짜가 바뀌면 새 기준으로 다시 구독해야 하고, 그 신호가 아래 `todayProvider`입니다. 다시 구독하는 동안 Riverpod이 이전 값을 유지하므로 배지가 깜빡이지 않습니다.
-
-### 1-2-1. `NotifierProvider.autoDispose<N, T>`: 시간에 따라 바뀌는 값 (`todayProvider`)
+단어장 목록은 **로그인한 계정 id를 watch**합니다. 계정이 바뀌면 `build()`가 다시 돌아 그 계정의 목록을 서버에서 받고, 로그아웃 상태면 서버에 묻지 않고 빈 목록을 돌려줍니다.
 
 ```dart
-// lib/provider/today_provider.dart
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);   // :6 테스트에서 override
-
-final todayProvider = NotifierProvider.autoDispose<TodayNotifier, DateTime>(  // :12
-  TodayNotifier.new,
-);
-```
-
-- `TodayNotifier.build()`(:21): 오늘 0시를 state로 두고, 다음 자정까지 `Timer`를 겁니다. 타이머는 `ref.onDispose`에서 취소합니다.
-- `refresh()`(:30): 지금 날짜를 다시 보고 **바뀌었을 때만** state를 갱신한 뒤 타이머를 다시 겁니다. 기기 시간을 되돌려 타이머가 일찍 울려도 날짜는 그대로 두고 다시 기다립니다.
-- 앱이 백그라운드에 있으면 타이머가 멈추거나 늦게 울릴 수 있어서, `RootShell`이 `AppLifecycleListener(onResume: ...)`로 foreground 복귀 때마다 `refresh()`를 부릅니다(`lib/layout/root_shell.dart:25-27`). 기기 시간을 바꾸려면 설정 앱으로 나가야 하므로 그 경우도 복귀 때 잡힙니다.
-- `studyServiceProvider`도 `now: ref.watch(clockProvider)`로 같은 시계를 씁니다. 테스트는 `clockProvider`를 override해 시간을 조작합니다(`test/due_count_test.dart`).
-
-### 1-3. `AsyncNotifierProvider<N, T>`: 비동기로 불러온 목록 + 수정 메서드
-
-```dart
-// lib/provider/saved_words_provider.dart:5-26
-class SavedWordsNotifier extends AsyncNotifier<List<Word>> {
-  @override
-  Future<List<Word>> build() {                       // 첫 로드(그리고 invalidate 뒤 다시 로드)
-    return ref.watch(savedWordRepositoryProvider).findAllWords();
-  }
-
-  Future<void> remove(int wordId) async {            // 낙관적 삭제
-    final previous = state.valueOrNull ?? const [];
-    state = AsyncData(previous.where((w) => w.id != wordId).toList());
-    try {
-      await ref.read(savedWordRepositoryProvider).deleteByWordId(wordId);
-    } catch (_) {
-      state = AsyncData(previous);                   // 실패하면 되돌림
-      rethrow;
-    }
-  }
+// lib/provider/saved_words_provider.dart
+Future<List<VocabWord>> build() async {
+  final userId = ref.watch(authProvider.select((a) => a.valueOrNull?.id));
+  if (userId == null) return const [];
+  return ref.watch(vocabServiceProvider).fetchWords();
 }
-
-final savedWordsProvider =
-    AsyncNotifierProvider<SavedWordsNotifier, List<Word>>(SavedWordsNotifier.new);
 ```
 
-`savedSentencesProvider`(`lib/provider/saved_sentences_provider.dart`)도 `List<Sentence>`를 다룬다는 점만 다르고 구조는 같습니다.
+`select`로 id만 보기 때문에, 같은 계정에서 `reloadUser()`(약관 동의 직후)를 불러도 목록을 다시 받지 않습니다.
 
-- 상태 읽기: `ref.watch(savedWordsProvider)` → `AsyncValue<List<Word>>`
-- 메서드 호출: `ref.read(savedWordsProvider.notifier).remove(id)`
+`remove`는 **낙관적 삭제**입니다. state에서 먼저 빼고 서버에 삭제를 보낸 뒤, 실패하면 원래 목록으로 되돌리고 `rethrow`합니다.
 
-### 1-4. `ref.watch` vs `ref.read`: 이 프로젝트의 규칙
+### 1-3. `FutureProvider.autoDispose`: 한 번 불러오는 값
+
+| provider | 값 | 다시 계산되는 때 |
+|---|---|---|
+| `dueCountProvider` | 오늘 복습할 단어 수 | 날짜가 바뀔 때(`todayProvider`), 계정이 바뀔 때, 단어장 단어 목록이 바뀔 때(`savedWordsProvider`), 복습 답을 기록한 뒤(`invalidate`) |
+| `agreementsProvider` | 필요한 약관 목록 | 약관 화면·설정 화면이 처음 볼 때, 다시 시도 버튼(`invalidate`) |
+
+```dart
+// lib/provider/study_service_provider.dart
+final dueCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  ref.watch(todayProvider);
+  final userId = ref.watch(authProvider.select((a) => a.valueOrNull?.id));
+  if (userId == null) return 0;
+  try {
+    await ref.watch(savedWordsProvider.future);
+  } catch (_) {}
+  return ref.watch(studyServiceProvider).fetchDueCount();
+});
+```
+
+`savedWordsProvider.future`를 watch하는 것은 값을 쓰려는 게 아니라 **단어를 저장하거나 지우면 배지를 다시 계산하려는** 것입니다. 단어장 목록을 못 불러와도 배지는 계산하도록 에러는 무시합니다.
+
+다시 계산하는 동안 Riverpod이 이전 값을 들고 있어서 배지가 깜빡이지 않습니다. 화면은 `ref.watch(dueCountProvider).valueOrNull ?? 0`으로 씁니다.
+
+### 1-4. `NotifierProvider.autoDispose`: 시간에 따라 바뀌는 값 (`todayProvider`)
+
+- `clockProvider`: 지금 시각 함수(`DateTime.now`). 테스트에서 바꿔 끼웁니다.
+- `TodayNotifier.build()`: 오늘 0시를 state로 두고 다음 자정에 `Timer`를 겁니다(`ref.onDispose`에서 취소).
+- `refresh()`: 날짜가 **바뀌었을 때만** state를 갱신하고 타이머를 다시 겁니다.
+- 백그라운드에서는 타이머가 늦을 수 있어서, `RootShell`이 `AppLifecycleListener(onResume:)`로 앱 복귀 때마다 `refresh()`를 부릅니다.
+
+서버는 KST 자정 기준이고 `todayProvider`는 기기 시간 자정 기준입니다. 한국에서 쓰면 같고, 다른 시간대여도 "날짜가 바뀌면 서버에 다시 묻는" 신호로만 쓰므로 숫자는 항상 서버 값입니다.
+
+### 1-5. `ref.watch` vs `ref.read`
 
 | 쓰는 곳 | 사용 | 의미 |
 |---|---|---|
-| 위젯 `build()` 안 | `ref.watch(...)` | 값이 바뀌면 위젯을 다시 그림 |
-| 버튼 콜백, `async` 메서드 안 | `ref.read(...)` | 지금 값을 한 번만 가져옴, 구독하지 않음 |
-| **provider 본문 / Notifier `build()` 안** | `ref.watch(...)` | 의존 provider가 다시 만들어지면 이 provider도 다시 만들어짐 (Riverpod 공식 권장) |
-| Notifier 메서드(`remove` 등) 안 | `ref.read(...)` | 콜백과 같은 취급 |
+| 위젯 `build()` | `ref.watch` | 값이 바뀌면 다시 그림 |
+| 버튼 콜백, `async` 메서드 | `ref.read` | 지금 값만 한 번 |
+| provider 본문, Notifier `build()` | `ref.watch` | 의존 provider가 바뀌면 이 provider도 다시 만들어짐 |
+| Notifier 메서드(`remove`, `logout` 등) | `ref.read` | 콜백과 같은 취급 |
 
-지금 의존 대상(DB, Dio, Repository)은 앱 수명 동안 다시 만들어지지 않으므로 `read`→`watch` 변경으로 실제 동작이 달라지지는 않습니다. 나중에 어떤 provider를 invalidate/override 하게 되더라도 의존하는 쪽이 옛 인스턴스를 붙잡지 않도록 하는 규칙입니다.
+예외: `dioProvider`의 `onSessionExpired` 콜백은 `ref.read(authProvider.notifier)`를 씁니다. `authProvider`가 `dioProvider`를 간접으로 watch하므로, 여기서 watch하면 순환이 됩니다.
 
-### 1-5. `ConsumerWidget` / `ConsumerStatefulWidget`
+### 1-6. 화면 상태는 `setState`
 
-- `ConsumerWidget`: `build(BuildContext context, WidgetRef ref)`처럼 `build`에서 `ref`를 받습니다. 예: `SentenceDetailScreen`(`lib/screens/analyze/sentence_detail_screen.dart:15`)
-- `ConsumerStatefulWidget` + `ConsumerState`: `State` 안 어디서든 `ref`를 쓸 수 있습니다(`initState`, async 메서드 등). 예: `RootShell`, `SplashScreen`, `StudyScreen`, `VocabScreen`, `AnalyzeHomeScreen`
-
-이 프로젝트에서는 **화면 상태(로딩 플래그, 입력값, 녹음 상태 등)는 `setState`로**, **DB/서버 데이터 접근은 provider로** 나눠서 처리합니다.
+분석 결과(`AnalyzeHomeScreen._analyzeResult`), 복습 세션(`StudyScreen._session`), 버튼의 저장 중 상태(`_wanted`, `_syncing`)처럼 한 화면 안에서만 쓰는 값은 provider가 아니라 `setState`로 둡니다.
 
 ---
 
@@ -136,213 +111,156 @@ final savedWordsProvider =
 ```mermaid
 graph LR
   subgraph 인프라
-    db[dbProvider<br/>AppDatabase]
-    token[tokenStorageProvider<br/>TokenStorage]
-    dio[dioProvider<br/>Dio]
-    tts[ttsServiceProvider<br/>TtsService]
+    token[tokenStorageProvider]
+    plain[plainDioProvider]
+    dio[dioProvider]
+    tts[ttsServiceProvider]
+    router[routerProvider]
+  end
+
+  subgraph 소셜 SDK
+    kakao[kakaoLoginServiceProvider]
+    google[googleLoginServiceProvider]
+    apple[appleLoginServiceProvider]
   end
 
   subgraph Repository
-    wordRepo[wordRepositoryProvider]
-    sentRepo[sentenceRepositoryProvider]
-    swRepo[sentenceWordRepositoryProvider]
-    savedWordRepo[savedWordRepositoryProvider]
-    savedSentRepo[savedSentenceRepositoryProvider]
+    authRepo[authRepositoryProvider]
+    agreeRepo[agreementRepositoryProvider]
     analyzeRepo[analyzeRepositoryProvider]
+    vocabRepo[vocabRepositoryProvider]
+    reviewRepo[reviewRepositoryProvider]
     sttRepo[sttRepositoryProvider]
   end
 
   subgraph Service
-    sentSvc[sentenceServiceProvider]
     vocabSvc[vocabServiceProvider]
     studySvc[studyServiceProvider]
   end
 
   subgraph 상태
-    clock[clockProvider<br/>DateTime Function]
-    today[todayProvider<br/>Notifier.autoDispose]
-    savedWords[savedWordsProvider<br/>AsyncNotifier]
-    savedSents[savedSentencesProvider<br/>AsyncNotifier]
-    due[dueCountProvider<br/>StreamProvider.autoDispose]
+    auth[authProvider]
+    agreements[agreementsProvider]
+    savedWords[savedWordsProvider]
+    savedSents[savedSentencesProvider]
+    clock[clockProvider]
+    today[todayProvider]
+    due[dueCountProvider]
   end
 
   token --> dio
-  db --> wordRepo & sentRepo & swRepo & savedWordRepo & savedSentRepo
-  dio --> analyzeRepo & sttRepo
+  plain --> dio
+  dio --> authRepo & agreeRepo & analyzeRepo & vocabRepo & reviewRepo & sttRepo
+  plain --> authRepo
 
-  db --> sentSvc
-  sentRepo --> sentSvc
-  wordRepo --> sentSvc
-  swRepo --> sentSvc
+  vocabRepo --> vocabSvc
+  reviewRepo --> studySvc
 
-  db --> vocabSvc
-  wordRepo --> vocabSvc
-  savedWordRepo --> vocabSvc
-  sentSvc --> vocabSvc
-  sentRepo --> vocabSvc
-  savedSentRepo --> vocabSvc
+  token --> auth
+  authRepo --> auth
+  kakao & google & apple --> auth
 
-  savedWordRepo --> studySvc
-  clock --> studySvc
+  agreeRepo --> agreements
+  auth --> savedWords & savedSents & due
+  vocabSvc --> savedWords & savedSents
   clock --> today
   today --> due
+  savedWords --> due
   studySvc --> due
-  savedWordRepo --> savedWords
-  savedSentRepo --> savedSents
+
+  auth --> router
 ```
 
-화면 쪽 연결(텍스트):
+`dioProvider` → `authProvider` 방향의 연결(세션 만료 알림)은 `ref.read`라서 그래프에 넣지 않았습니다.
+
+화면 쪽 연결:
 
 ```
-RootShell ............ watch dueCountProvider / 앱 복귀 시 read todayProvider.notifier.refresh()
+App .................. watch routerProvider
+SplashScreen ......... read authProvider.future (세션 복원 기다리기)
+LoginScreen .......... read authProvider.notifier (소셜 로그인) / watch appleLoginServiceProvider.isSupported
+AgreementScreen ...... watch agreementsProvider / read agreementRepositoryProvider.agree, authProvider.notifier.reloadUser
+RootShell ............ watch dueCountProvider (탭 배지) / 앱 복귀 시 read todayProvider.notifier.refresh
 AnalyzeHomeScreen .... read analyzeRepositoryProvider / _DueCard: watch dueCountProvider
-SentenceDetailScreen . read vocabServiceProvider(저장 중 버튼 비활성화), ttsServiceProvider / invalidate savedWords·savedSentences
-VocabScreen .......... watch savedWords·savedSentences / read .notifier, sentenceServiceProvider, ttsServiceProvider
-StudyScreen .......... read studyServiceProvider, ttsServiceProvider / watch dueCountProvider, savedWordsProvider
-SplashScreen ......... read dbProvider (DB 미리 열기)
+SentenceDetailScreen . watch savedWords·savedSentences (저장됨 표시) / read vocabServiceProvider, ttsServiceProvider / invalidate savedWords·savedSentences
+VocabScreen .......... watch savedWords·savedSentences / read .notifier.remove, ttsServiceProvider / 당겨서 새로고침 invalidate
+StudyScreen .......... read studyServiceProvider, ttsServiceProvider / watch dueCountProvider, savedWordsProvider / invalidate dueCountProvider
+SettingsScreen ....... watch authProvider, agreementsProvider (약관 링크) / read authProvider.notifier.logout
+DeleteAccountScreen .. read authProvider.notifier.deleteAccount
 ```
-
-정리하면 흐름은 `db / dio / tts → repository → service → 화면`입니다. 화면이 repository를 바로 부르는 곳은 **API repository 두 개**(`analyzeRepositoryProvider`, `sttRepositoryProvider`)와 Splash의 `dbProvider` warm-up뿐입니다. DB repository는 화면에서 직접 부르지 않습니다. Repository/Service 클래스 내부는 [repository.md](./repository.md), DB 테이블은 [table.md](./table.md)를 보세요.
 
 ---
 
-## 3. Provider 목록
+## 3. 로그인 상태 (`authProvider`)
 
-| 이름 | 종류 | 정의 위치 | 만드는 것 | 의존 provider | 사용하는 곳 |
-|---|---|---|---|---|---|
-| `dbProvider` | `Provider<AppDatabase>` | `lib/provider/db_provider.dart:4` | drift `AppDatabase()` | 없음 | 모든 DB repository/service provider, `lib/screens/splash/splash_screen.dart:51` |
-| `tokenStorageProvider` | `Provider<TokenStorage>` | `lib/provider/dio_provider.dart:7` | `TokenStorage()` | 없음 | `dioProvider`만 사용(`dio_provider.dart:22`) |
-| `dioProvider` | `Provider<Dio>` | `lib/provider/dio_provider.dart:16` | `Environment.baseUrl` 기준 Dio + `AuthInterceptor`(+ 로그) | `tokenStorageProvider` | `analyzeRepositoryProvider`, `sttRepositoryProvider` |
-| `ttsServiceProvider` | `Provider<TtsService>` | `lib/provider/tts_service_provider.dart:4` | `TtsService`(`lib/service/tts_service.dart`, flutter_tts, zh-CN), `ref.onDispose`로 stop | 없음 | `study_screen.dart:330`, `vocab_screen.dart:162`, `sentence_detail_screen.dart:83`, `sentence_detail_screen.dart:273` |
-| `wordRepositoryProvider` | `Provider<WordRepository>` | `lib/provider/word_repository_provider.dart:5` | `WordRepository` | `dbProvider` | `sentenceServiceProvider`, `vocabServiceProvider` |
-| `sentenceRepositoryProvider` | `Provider<SentenceRepository>` | `lib/provider/sentence_repository_provider.dart:5` | `SentenceRepository` | `dbProvider` | `sentenceServiceProvider`, `vocabServiceProvider` |
-| `sentenceWordRepositoryProvider` | `Provider<SentenceWordRepository>` | `lib/provider/sentence_word_repository_provider.dart:5` | `SentenceWordRepository` | `dbProvider` | `sentenceServiceProvider` |
-| `savedWordRepositoryProvider` | `Provider<SavedWordRepository>` | `lib/provider/saved_word_repository_provider.dart:5` | `SavedWordRepository` | `dbProvider` | `savedWordsProvider`, `studyServiceProvider`, `vocabServiceProvider` |
-| `savedSentenceRepositoryProvider` | `Provider<SavedSentenceRepository>` | `lib/provider/saved_sentence_repository_provider.dart:5` | `SavedSentenceRepository` | `dbProvider` | `savedSentencesProvider`, `vocabServiceProvider` |
-| `analyzeRepositoryProvider` | `Provider<AnalyzeRepository>` | `lib/provider/analyze_repository_provider.dart:5` | `AnalyzeRepository`(`lib/repository/analyze_repository.dart`, `POST /analyze/sentence`) | `dioProvider` | `lib/screens/analyze/analyze_home_screen.dart:42` |
-| `sttRepositoryProvider` | `Provider<SttRepository>` | `lib/provider/stt_repository_provider.dart:5` | `SttRepository`(`lib/repository/stt_repository.dart`, `POST /stt/transcribe` multipart) | `dioProvider` | 지금은 없음 (따라 말하기 화면 삭제) |
-| `sentenceServiceProvider` | `Provider<SentenceService>` | `lib/provider/sentence_service_provider.dart:8` | `SentenceService` | `dbProvider`, `sentenceRepositoryProvider`, `wordRepositoryProvider`, `sentenceWordRepositoryProvider` | `vocabServiceProvider`, `lib/screens/vocab/vocab_screen.dart:225` (`loadAnalysis`) |
-| `vocabServiceProvider` | `Provider<VocabService>` | `lib/provider/vocab_service_provider.dart:10` | `VocabService` | `dbProvider`, `wordRepositoryProvider`, `savedWordRepositoryProvider`, `sentenceServiceProvider`, `sentenceRepositoryProvider`, `savedSentenceRepositoryProvider` | `lib/screens/analyze/sentence_detail_screen.dart:202`(문장), `sentence_detail_screen.dart:238`(단어) |
-| `clockProvider` | `Provider<DateTime Function()>` | `lib/provider/today_provider.dart:6` | 현재 시각 함수(`DateTime.now`). 테스트에서 override | 없음 | `todayProvider`, `studyServiceProvider` |
-| `todayProvider` | `NotifierProvider.autoDispose<TodayNotifier, DateTime>` | `lib/provider/today_provider.dart:12` (Notifier `:16`) | 오늘 날짜(0시). 자정 타이머 + `refresh()` | `clockProvider` | `dueCountProvider` / notifier: `lib/layout/root_shell.dart:26` |
-| `studyServiceProvider` | `Provider<StudyService>` | `lib/provider/study_service_provider.dart:6` | `StudyService` | `savedWordRepositoryProvider`, `clockProvider` | `dueCountProvider`, `lib/screens/study/study_screen.dart:28`, `study_screen.dart:48` |
-| `dueCountProvider` | `StreamProvider.autoDispose<int>` | `lib/provider/study_service_provider.dart:14` | 오늘 복습할 단어 수 스트림 | `todayProvider`, `studyServiceProvider` | `lib/layout/root_shell.dart:66`(탭 배지), `lib/screens/analyze/analyze_home_screen.dart:180`, `lib/screens/study/study_screen.dart:103` |
-| `savedWordsProvider` | `AsyncNotifierProvider<SavedWordsNotifier, List<Word>>` | `lib/provider/saved_words_provider.dart:23` (Notifier `:5`) | 저장한 단어 목록 + `remove()` | `savedWordRepositoryProvider` | watch: `vocab_screen.dart:132`, `study_screen.dart:105` / notifier: `vocab_screen.dart:171` / invalidate: `vocab_screen.dart:146`, `sentence_detail_screen.dart:239` |
-| `savedSentencesProvider` | `AsyncNotifierProvider<SavedSentencesNotifier, List<Sentence>>` | `lib/provider/saved_sentences_provider.dart:25` (Notifier `:5`) | 저장한 문장 목록 + `remove()` | `savedSentenceRepositoryProvider` | watch: `vocab_screen.dart:199` / notifier: `vocab_screen.dart:238` / invalidate: `vocab_screen.dart:213`, `sentence_detail_screen.dart:204` |
+`AuthNotifier`(`lib/provider/auth_provider.dart`)가 로그인 흐름 전체를 맡습니다.
 
-> 화면 경로는 모두 `lib/screens/<폴더>/` 아래에 있습니다(`analyze/`, `study/`, `vocab/`, `splash/`).
+| 메서드 | 하는 일 |
+|---|---|
+| `build()` | 저장된 토큰이 없으면 `null`. 있으면 `GET /me`로 사용자를 받음. 401이면 토큰을 지우고 `null` |
+| `loginWith*()` | 소셜 SDK로 토큰을 받고(취소하면 아무것도 안 함) → `POST /auth/social/:provider` → 토큰 저장 → state를 사용자로 |
+| `reloadUser()` | 약관 동의 직후 `GET /me`로 `agreementsRequired`를 갱신 |
+| `logout()` | 서버에 refresh 토큰 폐기(실패해도 진행) → 토큰 삭제, 카카오·Google SDK 로그아웃 → state `null` |
+| `deleteAccount()` | 처음 로그인한 소셜로 다시 로그인해 본인 확인 → `DELETE /me` → 로그아웃과 같은 정리 |
+| `sessionExpired()` | refresh까지 실패했을 때 인터셉터가 부름. state `null` |
 
-### 화면별 Consumer 종류
+state가 바뀌면 라우터가 `ref.listen`으로 알아채고 `redirect`를 다시 돌려 로그인·약관·분석 화면 중 맞는 곳으로 보냅니다([router.md](./router.md) 2절). 단어장 목록과 복습 배지는 계정 id를 watch하므로 함께 다시 불러옵니다.
 
-| 위젯 | 종류 | 위치 | 비고 |
+---
+
+## 4. Provider 목록
+
+| 이름 | 종류 | 파일 | 의존 |
 |---|---|---|---|
-| `RootShell` | ConsumerStatefulWidget | `lib/layout/root_shell.dart:9` | `StatefulShellRoute.indexedStack`의 셸이라 항상 화면에 있음([router.md](./router.md)). `AppLifecycleListener`를 가지려고 Stateful |
-| `SplashScreen` | ConsumerStatefulWidget | `lib/screens/splash/splash_screen.dart:11` | |
-| `AnalyzeHomeScreen` | ConsumerStatefulWidget | `lib/screens/analyze/analyze_home_screen.dart:13` | 분석 결과는 `setState`로 보관 |
-| `_DueCard` | ConsumerWidget | `lib/screens/analyze/analyze_home_screen.dart:175` | |
-| `SentenceDetailScreen` | ConsumerWidget | `lib/screens/analyze/sentence_detail_screen.dart:15` | |
-| `_SaveSentenceButton` | ConsumerStatefulWidget | `lib/screens/analyze/sentence_detail_screen.dart:185` | 저장 중 `_saving`이면 버튼 비활성화(연타 방지) |
-| `_WordRow` | ConsumerStatefulWidget | `lib/screens/analyze/sentence_detail_screen.dart:166` | 저장됨 표시 `_saved`, 저장 중 `_saving`은 로컬 state |
-| `VocabScreen` | ConsumerStatefulWidget | `lib/screens/vocab/vocab_screen.dart:16` | `ref`를 직접 쓰지 않음(탭 상태만 가짐) |
-| `_SavedWordList` / `_SavedSentenceList` | ConsumerWidget | `vocab_screen.dart:127` / `:194` | |
-| `StudyScreen` | ConsumerStatefulWidget | `lib/screens/study/study_screen.dart:13` | 세션 객체는 `setState`로 보관 |
-| `_StartView` / `_CardView` / `_CardFace` | ConsumerWidget | `study_screen.dart:96` / `:136` / `:256` | `_CardView`는 `ref`를 쓰지 않음 |
+| `tokenStorageProvider` | `Provider<TokenStorage>` | `dio_provider.dart` | - |
+| `plainDioProvider` | `Provider<Dio>` | `dio_provider.dart` | - (인증 없음, `onDispose`에서 close) |
+| `dioProvider` | `Provider<Dio>` | `dio_provider.dart` | `tokenStorageProvider`, `plainDioProvider` (+`AuthInterceptor`) |
+| `routerProvider` | `Provider<GoRouter>` | `lib/router/router.dart` | `authProvider` (listen) |
+| `ttsServiceProvider` | `Provider<TtsService>` | `tts_service_provider.dart` | - (`onDispose`에서 정리) |
+| `kakaoLoginServiceProvider` 외 2개 | `Provider<*LoginService>` | `*_login_service_provider.dart` | - |
+| `authRepositoryProvider` | `Provider<AuthRepository>` | `auth_repository_provider.dart` | `dioProvider`, `plainDioProvider` |
+| `agreementRepositoryProvider` | `Provider<AgreementRepository>` | `agreement_repository_provider.dart` | `dioProvider` |
+| `analyzeRepositoryProvider` | `Provider<AnalyzeRepository>` | `analyze_repository_provider.dart` | `dioProvider` |
+| `vocabRepositoryProvider` | `Provider<VocabRepository>` | `vocab_repository_provider.dart` | `dioProvider` |
+| `reviewRepositoryProvider` | `Provider<ReviewRepository>` | `review_repository_provider.dart` | `dioProvider` |
+| `sttRepositoryProvider` | `Provider<SttRepository>` | `stt_repository_provider.dart` | `dioProvider` (지금 쓰는 곳 없음) |
+| `vocabServiceProvider` | `Provider<VocabService>` | `vocab_service_provider.dart` | `vocabRepositoryProvider` |
+| `studyServiceProvider` | `Provider<StudyService>` | `study_service_provider.dart` | `reviewRepositoryProvider` |
+| `authProvider` | `AsyncNotifierProvider<AuthNotifier, AuthUser?>` | `auth_provider.dart` | `tokenStorageProvider`, `authRepositoryProvider`, 소셜 SDK 3개 |
+| `agreementsProvider` | `FutureProvider.autoDispose<List<RequiredAgreement>>` | `agreements_provider.dart` | `agreementRepositoryProvider` |
+| `savedWordsProvider` | `AsyncNotifierProvider<SavedWordsNotifier, List<VocabWord>>` | `saved_words_provider.dart` | `authProvider`(id), `vocabServiceProvider` |
+| `savedSentencesProvider` | `AsyncNotifierProvider<SavedSentencesNotifier, List<VocabSentence>>` | `saved_sentences_provider.dart` | `authProvider`(id), `vocabServiceProvider` |
+| `clockProvider` | `Provider<DateTime Function()>` | `today_provider.dart` | - |
+| `todayProvider` | `NotifierProvider.autoDispose<TodayNotifier, DateTime>` | `today_provider.dart` | `clockProvider` |
+| `dueCountProvider` | `FutureProvider.autoDispose<int>` | `study_service_provider.dart` | `todayProvider`, `authProvider`(id), `savedWordsProvider`, `studyServiceProvider` |
 
 ---
 
-## 4. 화면에서 상태를 갱신하는 방법
+## 5. 화면에서 상태를 갱신하는 방법
 
-이 프로젝트에서는 아래 네 가지 방식을 씁니다.
-
-**① Stream으로 자동 갱신: `dueCountProvider`**
-drift의 `watchSingle()`이 DB 변경을 감지합니다. 단어를 저장(`vocabService.saveWord`), 삭제(`SavedWordsNotifier.remove`)하거나 학습 결과를 기록(`studyService.record`)하면, 따로 invalidate하지 않아도 배지와 카드의 숫자가 바뀝니다.
-
-**② 당겨서 새로고침: `RefreshIndicator` + `ref.invalidate`**
-```dart
-// vocab_screen.dart:146 / :213
-onRefresh: () async => ref.invalidate(savedWordsProvider),
-```
-invalidate하면 Notifier의 `build()`가 다시 실행되고, `watch` 중인 리스트가 다시 그려집니다.
-
-**③ 다른 화면에서 저장한 뒤 invalidate**
-```dart
-// sentence_detail_screen.dart:235-253 (_WordRowState._save)
-setState(() => _saving = true);              // 저장 중 버튼 비활성화
-try {
-  final added = await ref.read(vocabServiceProvider).saveWord(widget.word);
-  if (added) ref.invalidate(savedWordsProvider);
-  ...                                         // 성공/중복 스낵바, _saved = true
-} catch (e, st) {
-  ...                                         // debugPrint + friendlySaveErrorMessage 스낵바
-} finally {
-  if (mounted) setState(() => _saving = false);
-}
-```
-문장 저장(`_SaveSentenceButtonState._save`, `:198`)도 같은 방식으로 `savedSentencesProvider`를 invalidate합니다. 단어장 탭을 열지 않은 상태라도 다음에 열 때 새 목록이 보입니다.
-
-**④ Notifier 메서드로 낙관적 업데이트: `remove()`**
-`ref.read(savedWordsProvider.notifier).remove(w.id)`(`vocab_screen.dart:171`)는 state에서 항목을 먼저 지우고 DB를 삭제합니다. 실패하면 원래 상태로 되돌린 뒤 `rethrow`하고, 화면은 이를 `catch`해서 "삭제 실패 — 복구했어요." 스낵바를 띄웁니다.
-
-**provider를 쓰지 않는 갱신**: 분석 결과(`AnalyzeHomeScreen._analyzeResult`), 학습 세션(`StudyScreen._session`)은 provider가 아니라 `setState`로 관리합니다.
-
----
-
-## 5. 헷갈릴 만한 부분
-
-### 정리됨 (2026-11-19)
-- ~~파일 이름 규칙 혼재~~: `sentence_words_repository.provider.dart` → `sentence_word_repository_provider.dart`, `tts_provider.dart` → `tts_service_provider.dart`. 목록 상태 Notifier는 `saved_words_provider.dart` / `saved_sentences_provider.dart` 로 분리.
-- ~~변수 이름 오타 `workdRepositoryProvider`~~ → `wordRepositoryProvider`.
-- ~~클래스가 provider 파일 안에 있음~~: `AnalyzeRepository`, `SttRepository` → `lib/repository/`, `TtsService` → `lib/service/tts_service.dart`.
-- ~~타입을 생략한 provider~~ → 전부 `Provider<T>` 명시.
-- ~~provider 본문에서 `ref.read`만 사용~~ → 본문과 Notifier `build()` 는 `ref.watch`.
-- ~~화면이 DB repository 직접 호출~~(`vocab_screen` → `sentenceWordsRepositoryProvider`) → `sentenceServiceProvider.loadAnalysis`.
-- ~~`dueCountProvider` 기준일이 자정에 안 바뀜~~ → `todayProvider`(자정 타이머 + 앱 복귀 시 `refresh`)를 watch.
-- ~~"`record()`가 `savedWordsProvider`를 invalidate하지 않음"~~ → 문제가 아니었음. `savedWordsProvider`는 `words` 행만 들고 있고 SRS 필드가 없어 화면에 옛 값이 보일 일이 없음.
-
-### 남아 있는 것 (메모만)
-1. **생명주기와 dispose**
-   - `autoDispose`를 쓰는 provider는 `dueCountProvider`, `todayProvider` 둘입니다. 나머지는 모두 앱이 끝날 때까지 살아 있습니다.
-   - 둘 다 autoDispose지만, `RootShell`(항상 마운트된 셸)이 계속 `watch`하므로 실제로는 거의 해제되지 않습니다.
-   - `ref.onDispose`를 등록한 provider는 `ttsServiceProvider`(`tts_service_provider.dart:6`)와 `todayProvider`(타이머 취소)뿐입니다. `dbProvider`에는 `db.close()`가, `dioProvider`에는 `dio.close()`가 등록되어 있지 않습니다.
-   - 앱을 foreground에 둔 채 기기 시간을 바꾸면, 다음 타이머가 울리거나 다음 앱 복귀 때까지 복습 기준일 반영이 늦을 수 있습니다.
-2. **`RefreshIndicator`가 곧바로 끝남**: `onRefresh: () async => ref.invalidate(...)`는 다시 로드되기를 기다리지 않으므로 스피너가 바로 사라집니다. (Riverpod 2.x에서 기다리려면 보통 `ref.refresh(provider.future)`를 씁니다.)
-3. **화면이 API repository를 직접 호출**: `analyze_home_screen.dart:42`. 호출 한 번 + 모델 변환뿐이라 service를 두지 않았습니다.
-4. **`ref`를 쓰지 않는 Consumer**: `VocabScreen`, `_CardView`는 Consumer 계열이지만 `ref`를 사용하지 않습니다.
+1. **의존 provider가 바뀌어 자동으로**: 계정이 바뀌면 단어장·배지, 날짜가 바뀌면 배지, 단어장 단어가 바뀌면 배지
+2. **다른 화면에서 저장한 뒤 `invalidate`**: 문장 상세에서 단어·문장을 저장하거나 빼면 `savedWordsProvider`·`savedSentencesProvider`를 invalidate. 복습 답을 기록하면 `dueCountProvider`를 invalidate
+3. **당겨서 새로고침**: 단어장의 `RefreshIndicator`가 `ref.invalidate(...)`
+4. **Notifier 메서드로 낙관적 업데이트**: `savedWordsProvider.notifier.remove`
 
 ---
 
 ## 6. 새 provider를 추가할 때
 
-**A. DB repository 추가**: `word_repository_provider.dart` 패턴
-```dart
-// lib/provider/foo_repository_provider.dart
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pass_kuai/provider/db_provider.dart';
-import 'package:pass_kuai/repository/foo_repository.dart';
+**A. repository·service**: [repository.md](./repository.md) 6절 패턴. 본문에서 `ref.watch(dioProvider)`나 다른 repository provider를 받습니다.
 
-final fooRepositoryProvider = Provider<FooRepository>((ref) {
-  return FooRepository(database: ref.watch(dbProvider));
-});
-```
+**B. 화면에 보여 줄 목록 + 수정 메서드**: `saved_words_provider.dart` 패턴
+1. `AsyncNotifier<List<T>>`를 상속하고, **계정별 데이터면 `build()`에서 `authProvider.select((a) => a.valueOrNull?.id)`를 watch**하고 `null`이면 빈 값을 돌려줌
+2. 수정 메서드는 `ref.read`를 쓰고, state를 먼저 바꾼 뒤 실패하면 되돌리고 `rethrow`
+3. 다른 곳에서 데이터를 바꾸면 `ref.invalidate(...)`
 
-**B. 서버 API repository 추가**: `analyze_repository_provider.dart` 패턴. 클래스는 `lib/repository/foo_repository.dart` 에 두고 provider 파일에는 선언만.
-```dart
-final fooRepositoryProvider = Provider<FooRepository>((ref) {
-  return FooRepository(dio: ref.watch(dioProvider));
-});
-```
+**C. 한 번 불러오는 값**: `dueCountProvider`·`agreementsProvider`처럼 `FutureProvider.autoDispose`. 다시 계산해야 하는 조건을 본문에서 `ref.watch`로 걸어 둠
 
-**C. service 추가**: `vocab_service_provider.dart` 패턴. 필요한 repository provider를 모두 `ref.watch`로 받아 생성자에 넣습니다.
+**D. 해제가 필요한 객체**: `ref.onDispose(...)` 등록(`ttsServiceProvider`, `plainDioProvider`, `dioProvider`, `routerProvider`)
 
-**D. 화면에 보여 줄 목록 + 수정 메서드**: `saved_words_provider.dart` 패턴
-1. `lib/provider/<복수형>_provider.dart` 에 `AsyncNotifier<List<T>>`를 상속하고, `build()`에서 `ref.watch(repo)`로 목록을 불러옵니다.
-2. 수정 메서드는 `ref.read(repo)`를 쓰고, 낙관적으로 state를 바꾼 뒤 실패하면 되돌리고 `rethrow`합니다.
-3. `AsyncNotifierProvider<N, List<T>>(N.new)`로 노출합니다.
-4. 화면은 `ref.watch(...).when(loading:, error:, data:)`로 그리고, 다른 곳에서 데이터를 바꾸면 `ref.invalidate(...)`를 호출합니다.
+**E. 시간에 따라 바뀌는 값**: `todayProvider` 패턴. 지금 시각은 `clockProvider`에서 읽어 테스트에서 바꿔 끼울 수 있게 함
 
-**E. DB 변경을 실시간으로 반영할 값**: `dueCountProvider` 패턴
-repository에 drift `watch()`/`watchSingle()` 스트림을 만들고, `StreamProvider.autoDispose`로 감싼 뒤 화면에서 `ref.watch(...).valueOrNull`로 씁니다.
-
-**F. 해제가 필요한 객체**: `ttsServiceProvider` 패턴. `ref.onDispose(service.dispose)`를 등록합니다.
-
-**G. 시간에 따라 바뀌는 값**: `todayProvider` 패턴. `Notifier`가 타이머로 스스로 갱신하고(`ref.onDispose`로 타이머 취소), 지금 시각은 `clockProvider`에서 읽어 테스트에서 바꿔 끼울 수 있게 합니다. 백그라운드에서는 타이머를 믿을 수 없으니 앱 복귀(`AppLifecycleListener.onResume`) 때도 갱신합니다.
+**테스트에서 바꿔 끼우기**
+- 객체: `xxxProvider.overrideWithValue(fake)`
+- 값: `dueCountProvider.overrideWith((ref) async => 1)`
+- 로그인 상태: `authProvider.overrideWith(_LoggedInAuth.new)` (`AuthNotifier`를 상속해 `build()`가 사용자를 돌려주게. `test/save_button_debounce_test.dart`)
