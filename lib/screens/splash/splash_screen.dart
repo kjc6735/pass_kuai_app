@@ -93,15 +93,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       ),
                     ],
                   ),
-                  child: const Center(
-                    child: Text(
-                      '快',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 56,
-                        fontWeight: AppWeights.title,
-                        height: 1.0,
-                      ),
+                  child: Center(
+                    child: Image.asset(
+                      'assets/brand/kuai_glyph.png',
+                      width: 54,
+                      height: 54,
+                      semanticLabel: 'pass kuai',
                     ),
                   ),
                 ),

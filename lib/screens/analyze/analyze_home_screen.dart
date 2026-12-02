@@ -261,15 +261,7 @@ class _LogoTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         alignment: Alignment.center,
-        child: const Text(
-          '快',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: AppWeights.title,
-            height: 1,
-          ),
-        ),
+        child: Image.asset('assets/brand/kuai_glyph.png', width: 24, height: 24),
       ),
     );
   }
