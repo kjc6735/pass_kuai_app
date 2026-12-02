@@ -9,7 +9,7 @@
 - 서버: NestJS + PostgreSQL(Prisma), `pass_kuai_server/` — 소셜 로그인, 약관 동의, LLM(Claude) 분석, STT, 단어장·복습(SRS), 계정 단위 사용량 제한
   - API 목록: 서버 [README](../../pass_kuai_server/README.md) "기능", 개발 서버 Swagger `http://localhost:3000/docs`
   - DB 설계·보관 규칙: [database.md](../../pass_kuai_server/docs/database.md)
-- 앱 코드 구조 문서: `docs/architecture/` ([table](architecture/table.md) · [repository](architecture/repository.md) · [model](architecture/model.md) · [provider](architecture/provider.md) · [router](architecture/router.md)). 로컬 DB(drift) 기준이라 서버 전환 후 다시 씁니다.
+- 앱 코드 구조 문서: `docs/architecture/` ([table](architecture/table.md) · [repository](architecture/repository.md) · [model](architecture/model.md) · [provider](architecture/provider.md) · [router](architecture/router.md)). 로컬 DB(drift) 기준으로 쓰여 있어 다시 써야 합니다(drift는 2026-12-02에 제거).
 
 ---
 
@@ -27,8 +27,8 @@
 | 문장 분석 (텍스트 입력) | ✅ `POST /analyze/sentence` | 🟡 호출함 | 최대 1000자. 응답에 `analysisId`(7일 보관)가 오는데 앱이 쓰지 않음 |
 | 단어 분석 | ✅ `POST /analyze/word` | ❌ | |
 | 문장 상세 (성조 색, 단어 카드, TTS) | - | ✅ | |
-| 단어장: 문장/단어 저장·목록·삭제 | ✅ `/vocab/sentences`, `/vocab/words` | 🟡 기기 DB(drift) | 서버는 `analysisId`가 있어야 저장(서버가 만든 분석 결과만 저장) |
-| 복습 (SRS) | ✅ `/me/review/*` | 🟡 기기 DB에서 계산 | 모드: 단어 카드·문장 카드·받아쓰기·틀린 것 다시 하기 |
+| 단어장: 문장/단어 저장·목록·삭제 | ✅ `/vocab/sentences`, `/vocab/words` | ✅ 서버 API | 서버는 `analysisId`가 있어야 저장(서버가 만든 분석 결과만 저장) |
+| 복습 (SRS) | ✅ `/me/review/*` | 🟡 단어 카드만 서버 API로 연결 | 모드: 단어 카드·문장 카드·받아쓰기·틀린 것 다시 하기 |
 | 문장 카드 · 받아쓰기 | ✅ (복습 API의 모드) | ❌ 화면 없음 | 디자인 시안 있음 |
 | 따라 말하기 (발음 비교) | ✅ `POST /stt/transcribe` | ❌ 뺌 | 2026-11-29 하지 않기로 결정. 앱 화면만 삭제하고 `SttRepository`·provider·`record` 패키지·마이크 권한, 서버 API는 남겨 둠 |
 | 내 정보 · 계정 삭제 | ✅ `GET·DELETE /me` | ❌ | 삭제 요청 시 소셜 연결 해제 + 30일 유예 후 삭제. 삭제 이유(선택) 저장 |
@@ -45,7 +45,7 @@
 | 2 | 소셜 로그인 · 토큰 저장(access + refresh) · 401 시 `/auth/refresh` 흐름이 없음 | `lib/screens/login/`, `lib/api/token_storage.dart` |
 | 3 | 약관 동의 화면이 없어 새 계정은 API가 403으로 막힘 | 없음 |
 | 4 | 분석 응답의 `analysisId`를 버려서 서버 단어장에 저장할 수 없음 | `lib/repository/analyze_repository.dart`, `lib/model/analyze_result.dart` |
-| 5 | 단어장·복습이 기기 drift DB에 있음. 서버 vocab·review API로 옮기고 drift 제거 | `lib/database/`, `lib/service/`, `lib/repository/saved_*` |
+| 5 | ~~단어장·복습이 기기 drift DB에 있음~~ → 2026-12-02 서버 vocab·review API로 옮기고 drift 제거 | `lib/repository/vocab_repository.dart`, `lib/repository/review_repository.dart` |
 
 ### 1.3 처음 기획에서 바뀐 것
 
@@ -101,10 +101,11 @@
 - 소셜 SDK 없이도 먼저 만들 수 있는 부분(provider·인터셉터·라우터)은 가짜 소셜 토큰으로 구조부터 잡습니다.
 
 ### Step 2. 단어장·복습을 서버로 (1.2의 4~5번)
-- [ ] 분석 결과 모델에 `analysisId` 추가
-- [ ] 단어장 저장·목록·삭제를 `/vocab/*` API로
-- [ ] 복습(단어 카드)을 `/me/review/*` API로. 복습 탭 배지는 `GET /me/review/summary`
-- [ ] drift DB, 로컬 SRS, 관련 테스트 제거 → `docs/architecture/` 다시 쓰기
+- [x] 분석 결과 모델에 `analysisId` 추가
+- [x] 단어장 저장·목록·삭제를 `/vocab/*` API로
+- [x] 복습(단어 카드)을 `/me/review/*` API로. 복습 탭 배지는 `GET /me/review/summary`
+- [x] drift DB, 로컬 SRS, 관련 테스트 제거
+- [ ] `docs/architecture/` 다시 쓰기
 
 ### Step 3. 남은 화면 (1차 범위)
 - [ ] **문장 카드 + 받아쓰기 + 틀린 것 다시 하기** (캔버스 5번 줄, 서버 API 있음)
@@ -202,7 +203,7 @@ drift 관련 항목(검색 데이터 정리, `dbProvider` dispose, 안 쓰는 re
 | 문장 분석 엔진 | LLM API 1회 호출 (번역+단어 분리+병음+성조 통합) | 개별 라이브러리 조립보다 빠른 MVP, 높은 정확도 → **유지** |
 | 발음 평가 | 녹음 비교 + STT 글자 일치 | → **뺌** (2026-11-29, 따라 말하기를 하지 않음) |
 | 데이터 저장 | 기기 로컬, 로그인 없음 | 백엔드 최소화 → **변경** (소셜 로그인 필수, 단어장·복습은 서버 저장, 앱은 온라인 전용) |
-| 로컬 DB | Drift (SQLite) | 타입 안전 쿼리, 마이그레이션, `watch()` → **변경 예정** (온라인 전용으로 제거) |
+| 로컬 DB | Drift (SQLite) | 타입 안전 쿼리, 마이그레이션, `watch()` → **제거** (2026-12-02, 온라인 전용) |
 | API 키 보안 | 앱에 키를 넣지 않고 서버가 보관 | 악용·과금 폭탄 방지 → **유지** (NestJS 서버) |
 | 로그인 | (없음) → 아이디/비밀번호 + 이메일 인증 + 소셜 | → **소셜 로그인만** (2026-11-28) |
 
