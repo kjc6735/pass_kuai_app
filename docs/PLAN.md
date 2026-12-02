@@ -9,7 +9,7 @@
 - 서버: NestJS + PostgreSQL(Prisma), `pass_kuai_server/` — 소셜 로그인, 약관 동의, LLM(Claude) 분석, STT, 단어장·복습(SRS), 계정 단위 사용량 제한
   - API 목록: 서버 [README](../../pass_kuai_server/README.md) "기능", 개발 서버 Swagger `http://localhost:3000/docs`
   - DB 설계·보관 규칙: [database.md](../../pass_kuai_server/docs/database.md)
-- 앱 코드 구조 문서: `docs/architecture/` ([table](architecture/table.md) · [repository](architecture/repository.md) · [model](architecture/model.md) · [provider](architecture/provider.md) · [router](architecture/router.md)). 로컬 DB(drift) 기준으로 쓰여 있어 다시 써야 합니다(drift는 2026-12-02에 제거).
+- 앱 코드 구조 문서: `docs/architecture/` ([api](architecture/api.md) · [repository](architecture/repository.md) · [model](architecture/model.md) · [provider](architecture/provider.md) · [router](architecture/router.md)). 2026-12-02 서버 전환 기준으로 다시 씀.
 
 ---
 
@@ -105,7 +105,7 @@
 - [x] 단어장 저장·목록·삭제를 `/vocab/*` API로
 - [x] 복습(단어 카드)을 `/me/review/*` API로. 복습 탭 배지는 `GET /me/review/summary`
 - [x] drift DB, 로컬 SRS, 관련 테스트 제거
-- [ ] `docs/architecture/` 다시 쓰기
+- [x] `docs/architecture/` 다시 쓰기 (`table.md`는 `api.md`로 바꿈)
 
 ### Step 3. 남은 화면 (1차 범위)
 - [ ] **문장 카드 + 받아쓰기 + 틀린 것 다시 하기** (캔버스 5번 줄, 서버 API 있음)
