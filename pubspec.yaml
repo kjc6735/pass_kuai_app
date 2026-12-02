@@ -78,6 +78,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # 로고 (흰 快 글자, 투명 배경). 원본 도형은 assets/brand/kuai_mark.svg
+  assets:
+    - assets/brand/
+
   # 한국어 UI 글꼴. 한자는 기기의 중국어 글꼴(iOS PingFang SC, Android Noto Sans CJK)로 보여준다.
   fonts:
     - family: Pretendard
