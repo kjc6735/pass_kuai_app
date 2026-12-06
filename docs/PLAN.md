@@ -1,15 +1,40 @@
 # pass_kuai — 진행 계획
 
-> 최종 갱신: 2026-11-28 (로그인은 소셜 로그인만. 지금은 로컬 테스트만. 서버 구현 현황 반영: 소셜 로그인·서버 단어장·복습·약관 동의 완료, 앱은 아직 따라가지 못함)
+> 최종 갱신: 2026-12-06 (Google Play 출시됨. App Store는 2.1 정보 요청에 답하고 다시 제출. "0. 출시 현황" 참고)
 > 처음 기획(카메라 분석 MVP)과 실제 구현이 달라진 부분이 있어 새로 썼습니다. 처음 기획에서 정한 결정은 맨 아래 "부록: 처음 기획 기록"에 남겨 두었습니다.
 
 중국어 학습 앱. 중국어 문장을 분석해 번역·단어·병음·성조를 보여 주고, 단어장에 저장해 복습(SRS)합니다.
 
-- 앱: Flutter (iOS / Android), `pass_kuai_app/` — 버전 `1.0.0+3`
+- 앱: Flutter (iOS / Android), `pass_kuai_app/` — 버전 `1.0.0+4`
 - 서버: NestJS + PostgreSQL(Prisma), `pass_kuai_server/` — 소셜 로그인, 약관 동의, LLM(Claude) 분석, STT, 단어장·복습(SRS), 계정 단위 사용량 제한
   - API 목록: 서버 [README](../../pass_kuai_server/README.md) "기능", 개발 서버 Swagger `http://localhost:3000/docs`
   - DB 설계·보관 규칙: [database.md](../../pass_kuai_server/docs/database.md)
 - 앱 코드 구조 문서: `docs/architecture/` ([api](architecture/api.md) · [repository](architecture/repository.md) · [model](architecture/model.md) · [provider](architecture/provider.md) · [router](architecture/router.md)). 2026-12-02 서버 전환 기준으로 다시 씀.
+
+---
+
+## 0. 출시 현황 (2026-12-05)
+
+| 스토어 | 버전 | 상태 | 메모 |
+|---|---|---|---|
+| App Store | 1.0 (빌드 4) | 다시 제출, 심사 대기 (2026-12-06) | 12-05 가이드라인 2.1 정보 요청으로 반려. 심사 메모에 답변과 실기기 녹화 영상을 넣어 다시 제출. 승인되면 자동 출시. 국가: 대한민국. 연령 등급 12+ |
+| Google Play | 1.0.0 (4) | 출시됨 (2026-12-05) | 국가: 대한민국. 타겟 연령 만 18세 이상 |
+| TestFlight | 빌드 4, 5 | 빌드 4는 내부 테스트 | 빌드 5는 업로드 때 Xcode가 번호를 올린 같은 코드. 쓰지 않음 |
+| Play 내부 테스트 | 4 (1.0.0) | 배포됨 | |
+
+### 심사 기다리는 동안
+- [ ] 심사 결과 확인 (App Store는 최대 48시간, Play는 보통 7일 이내). 거절되면 사유 보고 고쳐서 다시 제출
+- [ ] 심사용 계정 유지 (심사 중에 지우거나 비밀번호를 바꾸면 거절됨)
+- 심사용 화면 녹화는 `integration_test/review_demo_test.dart`를 실기기에서 `--dart-define-from-file=config/env.json`으로 돌려서 찍음. 계정 삭제 마지막 버튼은 누르지 않음
+- [ ] PR #9 머지
+
+### 다음 업데이트 때
+- 빌드 번호는 **6 이상**으로 (App Store Connect에 빌드 5가 이미 있음). 예: `1.0.1+6`
+- `ITSAppUsesNonExemptEncryption = false`가 Info.plist에 들어가서 다음 빌드부터 수출 규정 질문이 없음 (빌드 4에는 없음)
+
+### 스토어에 입력한 개인정보 답변 (코드 기준, 2026-12-05)
+- Apple: 사용자 ID, 제품 상호작용, 기타 사용자 콘텐츠, 기타 데이터. 모두 "앱 기능" 목적, 신원에 연결됨, 추적 안 함. 콘텐츠 권한: 타사 콘텐츠 없음
+- 앱·서버에 위치·기기 ID·분석 SDK가 생기면 Apple·Play 답변을 함께 고칠 것
 
 ---
 
@@ -123,7 +148,7 @@
 - [x] LLM 사용 제한 → **하루에 한 번(KST 0시) 초기화** (2026-11-28). 이미 구현됨(`UsageService.rollover`, 테스트 있음). 계정당 하루 200회 + 서버 전체 하루 $2
 - [x] 하루 사용량 DB 저장 → **나중에** (2026-11-28). 지금은 서버 메모리라 재시작하면 초기화
 
-### Step 5. 출시 범위 완성 후 배포 (마지막)
+### Step 5. 출시 범위 완성 후 배포 (마지막) — 2026-12-05 앱 심사 제출까지 진행
 1. 아래 "출시 체크리스트" 완료
 2. **서버 먼저 배포** → `https://passkuai.com/api/health` 확인 → 실제 LLM으로 문장 몇 개만 분석해 보기
 3. 앱 배포 (TestFlight / Play 내부 테스트 → 스토어)
@@ -133,20 +158,21 @@
 
 ### 출시 체크리스트
 - [x] 앱 아이콘 (`assets/icon/`, `flutter_launcher_icons`)
-- [ ] 스플래시 최종본 (Android `launch_background.xml`은 아직 기본값)
+- [ ] 스플래시 최종본 (iOS는 로고·배경색으로 교체함. Android `launch_background.xml`은 아직 기본값)
 - [ ] 하루 사용량 DB 저장 여부 다시 검토 (서버 재시작하면 한도가 초기화됨. 2026-11-28에 "나중에"로 정함)
 - [x] 운영 빌드에 `API_URL=https://passkuai.com/api`, `APP_ENV=production` 지정. 없으면 첫 API 호출 때 에러(`Environment.baseUrl`)
   - 빌드: `flutter build appbundle --dart-define-from-file=config/env.json` (2026-12-02 빌드 성공)
   - 도메인은 `passkuai.com`으로 정함 (2026-12-02). `config/env.json`의 `API_URL`을 `https://passkuai.com/api`로 맞춤
 - [x] Android 서명(`android/key.properties`). 릴리스 번들이 업로드 키로 서명됨 (2026-12-02)
-- [ ] iOS 서명·프로비저닝
+- [x] iOS 서명·프로비저닝 (팀 자동 서명, 2026-12-03 빌드 4 업로드)
 - [x] Android Gradle/AGP 버전 올리기 (Gradle 9.5.0, AGP 9.3.1)
 - [ ] `flutter_tts`가 Kotlin Gradle Plugin을 써서 빌드 경고가 남. 지금은 빌드되지만 앞으로 Flutter 버전에서 실패할 수 있으니 플러그인 업데이트 확인
-- [ ] `version` 정하기 (`pubspec.yaml`, 지금 `1.0.0+3`). 스토어에 올릴 때마다 `+` 뒤 숫자 올리기
+- [x] `version` 정하기 (`pubspec.yaml` `1.0.0+4`). 스토어에 올릴 때마다 `+` 뒤 숫자 올리기. 다음은 6 이상
 - [ ] 서버 운영 환경 변수: `JWT_SECRET`, `KAKAO_APP_ID`, `GOOGLE_CLIENT_IDS`, `APPLE_*`, `TERMS_URL`, `PRIVACY_URL`
 - [ ] 개인정보 처리방침 + 이용약관 (문장을 서버로 보냄, 국외 이전, 소셜 계정 정보, 계정 삭제 30일 유예). 약관은 노션 공개 페이지, 앱 안에서 열 수 있게
   - 초안 작성됨 (2026-12-01). 빈칸 채우고 공개 → 서버 `TERMS_URL`·`PRIVACY_URL`. 설정 화면 링크는 이 값을 씀
-- [ ] 앱 안 계정 삭제 동작 확인 (App Store 심사 필수)
+  - 개인정보 처리방침 노션 공개 페이지를 두 스토어에 등록함 (2026-12-05)
+- [ ] 앱 안 계정 삭제 동작 확인 (App Store 심사 필수. 심사 메모에 경로 적어 둠: 프로필 → 설정 → 계정 삭제)
 - [ ] 소셜 로그인: 각 회사 공식 버튼 리소스 사용, iOS는 Apple 로그인 포함, Apple 계정 삭제 시 연결 해제(서버 구현됨) 동작 확인
 
 ---
