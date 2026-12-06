@@ -25,7 +25,7 @@
 ### 심사 기다리는 동안
 - [ ] 심사 결과 확인 (App Store는 최대 48시간, Play는 보통 7일 이내). 거절되면 사유 보고 고쳐서 다시 제출
 - [ ] 심사용 계정 유지 (심사 중에 지우거나 비밀번호를 바꾸면 거절됨)
-- 심사용 화면 녹화는 `integration_test/review_demo_test.dart`를 실기기에서 `--dart-define-from-file=config/env.json`으로 돌려서 찍음. 계정 삭제 마지막 버튼은 누르지 않음
+- 심사용 화면 녹화는 `integration_test/review_demo_test.dart`를 실기기에서 `--dart-define-from-file=config/env.json`으로 돌려서 찍음. 먼저 `--dart-define=DEMO_STEP=logout`으로 로그아웃한 뒤, Apple 로그인으로 새 계정 가입부터 계정 삭제 완료까지 녹화
 - [ ] PR #9 머지
 
 ### 다음 업데이트 때

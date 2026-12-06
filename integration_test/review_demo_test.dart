@@ -44,15 +44,35 @@ void main() {
     await KakaoSdk.init(nativeAppKey: Environment.kakaoNativeAppKey);
     await tester.pumpWidget(const ProviderScope(child: App()));
 
-    final kakao = find.text('카카오로 계속하기');
+    const step = String.fromEnvironment('DEMO_STEP');
+    const loginLabel = String.fromEnvironment(
+      'DEMO_LOGIN',
+      defaultValue: 'Apple로 계속하기',
+    );
+    final login = find.text(loginLabel);
     final analyzeButton = find.text('분석하기');
     final agreeAll = find.text('모두 동의해요');
 
-    var found = await waitAny(tester, [kakao, analyzeButton], seconds: 30);
+    var found = await waitAny(
+      tester,
+      [login, analyzeButton, agreeAll],
+      seconds: 30,
+    );
+
+    if (step == 'logout') {
+      if (found == analyzeButton) {
+        await tap(tester, find.byTooltip('설정').first);
+        await tap(tester, find.text('로그아웃'));
+        await tap(tester, find.widgetWithText(TextButton, '로그아웃'));
+        await waitAny(tester, [login], seconds: 30);
+      }
+      return;
+    }
+
     await pause(tester, 2500);
 
-    if (found == kakao) {
-      await tap(tester, kakao, 500);
+    if (found == login) {
+      await tap(tester, login, 500);
       found = await waitAny(tester, [agreeAll, analyzeButton]);
       await pause(tester, 2000);
     }
@@ -103,6 +123,9 @@ void main() {
     await tap(tester, find.byTooltip('설정').first, 2500);
     await tap(tester, find.text('계정 삭제'), 2500);
     await tap(tester, find.text('잘 쓰지 않아요'));
-    await tap(tester, find.text('위 내용을 확인했고 계정을 삭제할게요'), 4000);
+    await tap(tester, find.text('위 내용을 확인했고 계정을 삭제할게요'), 2000);
+    await tap(tester, find.text('계정 삭제하기'), 500);
+    await waitAny(tester, [login], seconds: 120);
+    await pause(tester, 4000);
   });
 }
