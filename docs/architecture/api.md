@@ -74,7 +74,8 @@ base URL은 `Environment.baseUrl`(`lib/config/environment.dart`)입니다.
 | `GET /me/review/summary` | `ReviewRepository.fetchSummary` | `{word, sentence, dictation, retry}` 각각 `{due, total}` → `ReviewSummary`. 탭 배지·분석 홈 카드는 `word.due + sentence.due`, 복습 모드 선택 화면은 모드별 `due` |
 | `GET /me/review/due?mode=word` | `ReviewRepository.fetchDueWords` | `{items: [{itemType, itemId, level, nextReviewAt, lapses, card}]}`. `card`는 단어장 단어와 같은 모양이라 `VocabWord.fromJson`으로 읽음 |
 | `GET /me/review/due?mode=sentence` | `ReviewRepository.fetchDueSentences` | 같은 모양. `card`는 단어장 문장과 같아서 `VocabSentence.fromJson`으로 읽음 |
-| `POST /me/review/logs` | `ReviewRepository.recordWord`, `recordSentenceCard` | `{mode: 'word', itemType: 'word', ...}` 또는 `{mode: 'sentence', itemType: 'sentence', ...}`, `result: 'known'\|'unknown'`. 한 항목은 하루에 처음 보낸 결과만 반영 |
+| `GET /me/review/due?mode=dictation\|retry` | `ReviewRepository.fetchDueDictation(retry:)` | 같은 모양(`level` 없음). 받아쓰기는 오래 안 푼 문장부터, 다시 하기는 오래전에 틀린 문장부터 |
+| `POST /me/review/logs` | `ReviewRepository.recordWord`, `recordSentenceCard`, `recordDictation` | `{mode: 'word', itemType: 'word', ...}` 또는 `{mode: 'sentence', itemType: 'sentence', ...}`, `result: 'known'\|'unknown'`. 받아쓰기는 `{mode: 'dictation'\|'retry', itemType: 'sentence', result: 'correct'\|'wrong'}`. 한 항목은 하루에 처음 보낸 결과만 반영 |
 
 복습 규칙(서버 `src/review/srs.ts`, `src/constants/review.ts`):
 - 레벨 0~5, 간격 `[0, 1, 3, 7, 14, 30]`일. 알았으면 레벨 +1, 몰랐으면 레벨 −2(최소 0)하고 다음 날

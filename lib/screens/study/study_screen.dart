@@ -10,6 +10,7 @@ import 'package:pass_kuai/provider/saved_words_provider.dart';
 import 'package:pass_kuai/provider/study_service_provider.dart';
 import 'package:pass_kuai/provider/tts_service_provider.dart';
 import 'package:pass_kuai/router/router.dart';
+import 'package:pass_kuai/screens/study/dictation_view.dart';
 import 'package:pass_kuai/screens/study/sentence_card_view.dart';
 import 'package:pass_kuai/service/study_service.dart';
 import 'package:pass_kuai/theme/app_colors.dart';
@@ -23,6 +24,7 @@ class StudyScreen extends ConsumerStatefulWidget {
 
 class _StudyScreenState extends ConsumerState<StudyScreen> {
   StudySession<Object>? _session;
+  ReviewMode _mode = ReviewMode.word;
   bool _revealed = false;
   bool _wordsShown = false;
   ReviewMode? _starting;
@@ -33,12 +35,15 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     final study = ref.read(studyServiceProvider);
     try {
       final StudySession<Object> session = switch (mode) {
+        ReviewMode.word => await study.start(),
         ReviewMode.sentence => await study.startSentences(),
-        _ => await study.start(),
+        ReviewMode.dictation => await study.startDictation(),
+        ReviewMode.retry => await study.startDictation(retry: true),
       };
       if (!mounted) return;
       setState(() {
         _session = session;
+        _mode = mode;
         _revealed = false;
         _wordsShown = false;
       });
@@ -46,9 +51,9 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       debugPrint('복습 시작 실패: $e\n$st');
       if (mounted) {
         _showMessage(
-          mode == ReviewMode.sentence
-              ? '복습할 문장을 불러오지 못했어요. 다시 시도해 주세요.'
-              : '복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.',
+          mode == ReviewMode.word
+              ? '복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.'
+              : '복습할 문장을 불러오지 못했어요. 다시 시도해 주세요.',
         );
       }
     } finally {
@@ -67,11 +72,41 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       _wordsShown = false;
     });
     final study = ref.read(studyServiceProvider);
-    Future<void> record() => switch (item) {
-      VocabSentence s => study.recordSentence(s.id, correct: correct),
-      VocabWord w => study.record(w.id, correct: correct),
-      _ => Future.value(),
-    };
+    await _recordWithRetry(
+      () => switch (item) {
+        VocabSentence s => study.recordSentence(s.id, correct: correct),
+        VocabWord w => study.record(w.id, correct: correct),
+        _ => Future.value(),
+      },
+      switch (item) {
+        VocabWord w => "'${w.text}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.",
+        _ => '문장 복습 기록을 저장하지 못했어요. 이 문장은 다음에 다시 나와요.',
+      },
+    );
+  }
+
+  Future<void> _recordDictation(VocabSentence sentence, bool correct) {
+    final study = ref.read(studyServiceProvider);
+    return _recordWithRetry(
+      () => study.recordDictation(
+        sentence.id,
+        correct: correct,
+        retry: _mode == ReviewMode.retry,
+      ),
+      '받아쓰기 기록을 저장하지 못했어요. 이 문장은 다음에 다시 나와요.',
+    );
+  }
+
+  void _nextDictation(bool correct) {
+    final session = _session;
+    if (session == null) return;
+    setState(() => session.answer(correct: correct));
+  }
+
+  Future<void> _recordWithRetry(
+    Future<void> Function() record,
+    String failMessage,
+  ) async {
     try {
       await record();
     } catch (e, st) {
@@ -80,12 +115,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         await record();
       } catch (e, st) {
         debugPrint('복습 기록 실패: $e\n$st');
-        if (mounted) {
-          _showMessage(switch (item) {
-            VocabWord w => "'${w.text}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.",
-            _ => '문장 복습 기록을 저장하지 못했어요. 이 문장은 다음에 다시 나와요.',
-          });
-        }
+        if (mounted) _showMessage(failMessage);
       }
     }
     if (mounted) ref.invalidate(reviewSummaryProvider);
@@ -99,13 +129,38 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
 
   void _close() => setState(() => _session = null);
 
+  String get _title => switch (_mode) {
+    ReviewMode.word => '복습',
+    ReviewMode.sentence => '문장 카드',
+    ReviewMode.dictation => '받아쓰기',
+    ReviewMode.retry => '틀린 문장 다시 하기',
+  };
+
+  String _unknownLabel(int n) => switch (_mode) {
+    ReviewMode.word => '내일 다시 볼 단어 $n개',
+    ReviewMode.sentence => '내일 다시 볼 문장 $n개',
+    ReviewMode.dictation || ReviewMode.retry => '틀린 문장 $n개',
+  };
+
+  String _doneBody(StudySession<dynamic> s) {
+    final noun = _mode == ReviewMode.word ? '단어' : '문장';
+    final head = switch (_mode) {
+      ReviewMode.dictation || ReviewMode.retry => '문장 ${s.total}개를 받아썼어요.',
+      _ => '$noun ${s.total}개를 복습했어요.',
+    };
+    if (s.unknown == 0) return head;
+    final tail = switch (_mode) {
+      ReviewMode.dictation => "틀린 문장 ${s.unknown}개는 내일부터 ‘틀린 문장 다시 하기’에 나와요.",
+      ReviewMode.retry => "틀린 문장 ${s.unknown}개는 목록에 남아 있어요.",
+      _ => '몰랐던 $noun ${s.unknown}개는 내일 다시 나와요.',
+    };
+    return '$head\n$tail';
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
     final inProgress = session != null && !session.isDone;
-    final title = session is StudySession<VocabSentence> && inProgress
-        ? '문장 카드'
-        : '복습';
 
     return Scaffold(
       body: SafeArea(
@@ -116,7 +171,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PageHeader(
-                title: title,
+                title: inProgress ? _title : '복습',
                 trailing: inProgress
                     ? TextButton(onPressed: _close, child: const Text('그만하기'))
                     : const SettingsButton(),
@@ -126,34 +181,46 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
                 child: switch (session) {
                   null => _ModeSelectView(starting: _starting, onStart: _start),
                   StudySession s when s.isDone => _DoneView(
-                    count: s.total,
-                    unknown: s.unknown,
-                    noun: s is StudySession<VocabSentence> ? '문장' : '단어',
+                    body: _doneBody(s),
                     onClose: _close,
+                  ),
+                  StudySession<VocabWord> s => _CardView(
+                    session: s,
+                    unknownLabel: _unknownLabel(s.unknown),
+                    revealed: _revealed,
+                    onReveal: () => setState(() => _revealed = true),
+                    onAnswer: _answer,
                   ),
                   StudySession<VocabSentence> s => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _ProgressRow(session: s, noun: '문장'),
+                      _ProgressRow(
+                        session: s,
+                        unknownLabel: _unknownLabel(s.unknown),
+                      ),
                       const SizedBox(height: 20),
                       Expanded(
-                        child: SentenceCardView(
-                          sentence: s.current!,
-                          revealed: _revealed,
-                          wordsShown: _wordsShown,
-                          onReveal: () => setState(() => _revealed = true),
-                          onToggleWords: () =>
-                              setState(() => _wordsShown = !_wordsShown),
-                          onAnswer: _answer,
-                        ),
+                        child: _mode == ReviewMode.sentence
+                            ? SentenceCardView(
+                                sentence: s.current!,
+                                revealed: _revealed,
+                                wordsShown: _wordsShown,
+                                onReveal: () =>
+                                    setState(() => _revealed = true),
+                                onToggleWords: () =>
+                                    setState(() => _wordsShown = !_wordsShown),
+                                onAnswer: _answer,
+                              )
+                            : DictationView(
+                                key: ValueKey(s.finished),
+                                sentence: s.current!,
+                                retry: _mode == ReviewMode.retry,
+                                onGraded: (correct) =>
+                                    _recordDictation(s.current!, correct),
+                                onNext: _nextDictation,
+                              ),
                       ),
                     ],
-                  ),
-                  StudySession<VocabWord> s => _CardView(
-                    session: s,
-                    revealed: _revealed,
-                    onReveal: () => setState(() => _revealed = true),
-                    onAnswer: _answer,
                   ),
                   StudySession() => const SizedBox.shrink(),
                 },
@@ -220,6 +287,28 @@ class _ModeSelectView extends ConsumerWidget {
           loading: starting == ReviewMode.sentence,
           onTap: () => onStart(ReviewMode.sentence),
         ),
+        const SizedBox(height: 12),
+        _ModeTile(
+          icon: Icons.edit_outlined,
+          title: '받아쓰기',
+          description: '한국어 뜻을 보고 중국어로 써요',
+          due: summary.dictation.due,
+          emptyText: hasSentences ? '오늘 받아쓸 문장을 다 풀었어요' : '문장을 저장하면 연습할 수 있어요',
+          loading: starting == ReviewMode.dictation,
+          onTap: () => onStart(ReviewMode.dictation),
+        ),
+        const SizedBox(height: 12),
+        _ModeTile(
+          icon: Icons.replay_rounded,
+          title: '틀린 문장 다시 하기',
+          description: '받아쓰기에서 틀린 문장을 다시 써요',
+          due: summary.retry.due,
+          emptyText: summary.retry.total > 0
+              ? '오늘 다시 할 문장을 다 풀었어요'
+              : '받아쓰기에서 틀린 문장이 여기 모여요',
+          loading: starting == ReviewMode.retry,
+          onTap: () => onStart(ReviewMode.retry),
+        ),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -238,7 +327,7 @@ class _ModeSelectView extends ConsumerWidget {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '문장 카드는 단어장에 저장한 문장으로 연습해요.',
+                  '문장 카드와 받아쓰기는 단어장에 저장한 문장으로 연습해요. 받아쓰기에는 중국어 키보드(병음 입력)가 필요해요.',
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.5,
@@ -343,10 +432,10 @@ class _ModeTile extends StatelessWidget {
 }
 
 class _ProgressRow extends StatelessWidget {
-  const _ProgressRow({required this.session, required this.noun});
+  const _ProgressRow({required this.session, required this.unknownLabel});
 
   final StudySession<Object> session;
-  final String noun;
+  final String unknownLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +471,7 @@ class _ProgressRow extends StatelessWidget {
               const Icon(Icons.replay_rounded, size: 16, color: AppColors.sub),
               const SizedBox(width: 4),
               Text(
-                '내일 다시 볼 $noun ${session.unknown}개',
+                unknownLabel,
                 style: const TextStyle(fontSize: 13, color: AppColors.sub),
               ),
             ],
@@ -396,12 +485,14 @@ class _ProgressRow extends StatelessWidget {
 class _CardView extends StatelessWidget {
   const _CardView({
     required this.session,
+    required this.unknownLabel,
     required this.revealed,
     required this.onReveal,
     required this.onAnswer,
   });
 
   final StudySession<VocabWord> session;
+  final String unknownLabel;
   final bool revealed;
   final VoidCallback onReveal;
   final ValueChanged<bool> onAnswer;
@@ -413,7 +504,7 @@ class _CardView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ProgressRow(session: session, noun: '단어'),
+        _ProgressRow(session: session, unknownLabel: unknownLabel),
         const SizedBox(height: 20),
         Expanded(
           child: Stack(
@@ -579,16 +670,9 @@ class _CardFace extends ConsumerWidget {
 }
 
 class _DoneView extends StatelessWidget {
-  const _DoneView({
-    required this.count,
-    required this.unknown,
-    required this.noun,
-    required this.onClose,
-  });
+  const _DoneView({required this.body, required this.onClose});
 
-  final int count;
-  final int unknown;
-  final String noun;
+  final String body;
   final VoidCallback onClose;
 
   @override
@@ -596,9 +680,7 @@ class _DoneView extends StatelessWidget {
     return MessageView(
       icon: Icons.celebration_outlined,
       title: '오늘 복습 끝!',
-      body: unknown > 0
-          ? '$noun $count개를 복습했어요.\n몰랐던 $noun $unknown개는 내일 다시 나와요.'
-          : '$noun $count개를 복습했어요.',
+      body: body,
       action: PrimaryButton(label: '확인', onPressed: onClose),
     );
   }

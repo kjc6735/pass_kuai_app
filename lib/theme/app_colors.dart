@@ -26,6 +26,8 @@ abstract final class AppColors {
 
   static const error = Color(0xFFB0302C);
   static const errorSoft = Color(0xFFFBEDEA);
+  static const moved = Color(0xFFA85A0C);
+  static const movedSoft = Color(0xFFFBF0E1);
 }
 
 Color toneColor(int tone) {

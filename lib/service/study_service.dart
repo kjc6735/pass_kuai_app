@@ -42,9 +42,25 @@ class StudyService {
     return StudySession(await reviewRepository.fetchDueSentences());
   }
 
+  Future<StudySession<VocabSentence>> startDictation({
+    bool retry = false,
+  }) async {
+    return StudySession(await reviewRepository.fetchDueDictation(retry: retry));
+  }
+
   Future<void> record(int wordId, {required bool correct}) =>
       reviewRepository.recordWord(wordId, known: correct);
 
   Future<void> recordSentence(int sentenceId, {required bool correct}) =>
       reviewRepository.recordSentenceCard(sentenceId, known: correct);
+
+  Future<void> recordDictation(
+    int sentenceId, {
+    required bool correct,
+    bool retry = false,
+  }) => reviewRepository.recordDictation(
+    sentenceId,
+    correct: correct,
+    retry: retry,
+  );
 }

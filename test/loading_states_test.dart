@@ -39,6 +39,21 @@ class _FakeStudyService extends Fake implements StudyService {
   @override
   Future<StudySession<VocabSentence>> startSentences() => sentenceGate!.future;
 
+  final dictationRecords = <(int, bool, bool)>[];
+
+  @override
+  Future<StudySession<VocabSentence>> startDictation({bool retry = false}) =>
+      sentenceGate!.future;
+
+  @override
+  Future<void> recordDictation(
+    int sentenceId, {
+    required bool correct,
+    bool retry = false,
+  }) async {
+    dictationRecords.add((sentenceId, correct, retry));
+  }
+
   @override
   Future<void> recordSentence(int sentenceId, {required bool correct}) async {
     sentenceRecords.add((sentenceId, correct));
@@ -73,6 +88,9 @@ const _sentence = VocabSentence(
   translation: '나는 커피를 마시고 싶다',
   pinyin: 'wǒ xiǎng hē kāfēi',
   words: [
+    WordAnalysis(text: '我', pinyin: 'wǒ', meaning: '나', syllables: []),
+    WordAnalysis(text: '想', pinyin: 'xiǎng', meaning: '~하고 싶다', syllables: []),
+    WordAnalysis(text: '喝', pinyin: 'hē', meaning: '마시다', syllables: []),
     WordAnalysis(text: '咖啡', pinyin: 'kāfēi', meaning: '커피', syllables: []),
   ],
 );
@@ -148,6 +166,7 @@ void main() {
               (ref) async => const ReviewSummary(
                 word: ReviewCount(due: 1, total: 1),
                 sentence: ReviewCount(due: 1, total: 1),
+                dictation: ReviewCount(due: 1, total: 1),
               ),
             ),
             vocabServiceProvider.overrideWithValue(_EmptyVocabService()),
@@ -219,6 +238,7 @@ void main() {
       await tester.tap(find.text('단어 보기'));
       await tester.pump();
       expect(find.text('커피'), findsOneWidget);
+      expect(find.text('마시다'), findsOneWidget);
 
       await tester.tap(find.text('뜻 보기'));
       await tester.pump();
@@ -230,6 +250,43 @@ void main() {
       expect(study.sentenceRecords, [(9, false)]);
       expect(find.text('오늘 복습 끝!'), findsOneWidget);
       expect(find.textContaining('몰랐던 문장 1개'), findsOneWidget);
+    });
+
+    testWidgets('받아쓰기는 처음 답만 기록하고, 다시 써 보기는 연습으로 둔다', (tester) async {
+      final study = await pump(tester);
+      study.sentenceGate = Completer()
+        ..complete(StudySession(const [_sentence]));
+
+      await tester.tap(find.text('받아쓰기'));
+      await tester.pumpAndSettle();
+      expect(find.text('나는 커피를 마시고 싶다'), findsOneWidget);
+      expect(find.text('我想喝咖啡'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), '我想和咖啡');
+      await tester.pump();
+      await tester.tap(find.text('채점하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('한 글자만 고치면 돼요'), findsOneWidget);
+      expect(find.text('4/5'), findsOneWidget);
+      expect(find.text('마시다'), findsOneWidget);
+      expect(find.text('내가 쓴 글자: 和'), findsOneWidget);
+      expect(study.dictationRecords, [(9, false, false)]);
+
+      await tester.tap(find.text('다시 써 보기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '我想喝咖啡。');
+      await tester.pump();
+      await tester.tap(find.text('채점하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('이번엔 맞았어요!'), findsOneWidget);
+      expect(study.dictationRecords, [(9, false, false)]);
+
+      await tester.tap(find.text('다음 문장'));
+      await tester.pumpAndSettle();
+      expect(find.text('오늘 복습 끝!'), findsOneWidget);
+      expect(find.textContaining('틀린 문장 1개'), findsOneWidget);
     });
   });
 }
