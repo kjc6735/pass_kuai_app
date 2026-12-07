@@ -16,7 +16,7 @@
 - **provider 선언만** 둡니다. 클래스 구현은 `lib/repository/`, `lib/service/`에 있습니다.
   - 예외: 상태를 가진 Notifier(`AuthNotifier`, `SavedWordsNotifier`, `SavedSentencesNotifier`, `TodayNotifier`)는 provider와 같은 파일에 둡니다.
 - 파일 이름은 `<만드는 것>_provider.dart`.
-- 짝이 되는 provider는 한 파일에 둡니다: `dio_provider.dart`(`tokenStorageProvider`·`plainDioProvider`·`dioProvider`), `study_service_provider.dart`(`studyServiceProvider`·`dueCountProvider`), `today_provider.dart`(`clockProvider`·`todayProvider`).
+- 짝이 되는 provider는 한 파일에 둡니다: `dio_provider.dart`(`tokenStorageProvider`·`plainDioProvider`·`dioProvider`), `study_service_provider.dart`(`studyServiceProvider`·`reviewSummaryProvider`·`dueCountProvider`), `today_provider.dart`(`clockProvider`·`todayProvider`).
 
 ---
 
@@ -60,23 +60,34 @@ Future<List<VocabWord>> build() async {
 
 | provider | 값 | 다시 계산되는 때 |
 |---|---|---|
-| `dueCountProvider` | 오늘 복습할 단어 수 | 날짜가 바뀔 때(`todayProvider`), 계정이 바뀔 때, 단어장 단어 목록이 바뀔 때(`savedWordsProvider`), 복습 답을 기록한 뒤(`invalidate`) |
+| `reviewSummaryProvider` | 모드별 오늘 복습 수(`ReviewSummary`) | 날짜가 바뀔 때(`todayProvider`), 계정이 바뀔 때, 단어장 단어·문장 목록이 바뀔 때(`savedWordsProvider`·`savedSentencesProvider`), 복습 답을 기록한 뒤(`invalidate`) |
+| `dueCountProvider` | 오늘 복습할 단어 + 문장 카드 수 | `reviewSummaryProvider`가 바뀔 때 |
 | `agreementsProvider` | 필요한 약관 목록 | 약관 화면·설정 화면이 처음 볼 때, 다시 시도 버튼(`invalidate`) |
 
 ```dart
 // lib/provider/study_service_provider.dart
-final dueCountProvider = FutureProvider.autoDispose<int>((ref) async {
+final reviewSummaryProvider = FutureProvider.autoDispose<ReviewSummary>((
+  ref,
+) async {
   ref.watch(todayProvider);
   final userId = ref.watch(authProvider.select((a) => a.valueOrNull?.id));
-  if (userId == null) return 0;
+  if (userId == null) return const ReviewSummary();
   try {
-    await ref.watch(savedWordsProvider.future);
+    await Future.wait([
+      ref.watch(savedWordsProvider.future),
+      ref.watch(savedSentencesProvider.future),
+    ]);
   } catch (_) {}
-  return ref.watch(studyServiceProvider).fetchDueCount();
+  return ref.watch(studyServiceProvider).fetchSummary();
+});
+
+final dueCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  final summary = await ref.watch(reviewSummaryProvider.future);
+  return summary.cardDue;
 });
 ```
 
-`savedWordsProvider.future`를 watch하는 것은 값을 쓰려는 게 아니라 **단어를 저장하거나 지우면 배지를 다시 계산하려는** 것입니다. 단어장 목록을 못 불러와도 배지는 계산하도록 에러는 무시합니다.
+`savedWordsProvider.future`·`savedSentencesProvider.future`를 watch하는 것은 값을 쓰려는 게 아니라 **단어·문장을 저장하거나 지우면 배지를 다시 계산하려는** 것입니다. 단어장 목록을 못 불러와도 배지는 계산하도록 에러는 무시합니다.
 
 다시 계산하는 동안 Riverpod이 이전 값을 들고 있어서 배지가 깜빡이지 않습니다. 화면은 `ref.watch(dueCountProvider).valueOrNull ?? 0`으로 씁니다.
 
@@ -184,7 +195,7 @@ RootShell ............ watch dueCountProvider (탭 배지) / 앱 복귀 시 read
 AnalyzeHomeScreen .... read analyzeRepositoryProvider / _DueCard: watch dueCountProvider
 SentenceDetailScreen . watch savedWords·savedSentences (저장됨 표시) / read vocabServiceProvider, ttsServiceProvider / invalidate savedWords·savedSentences
 VocabScreen .......... watch savedWords·savedSentences / read .notifier.remove, ttsServiceProvider / 당겨서 새로고침 invalidate
-StudyScreen .......... read studyServiceProvider, ttsServiceProvider / watch dueCountProvider, savedWordsProvider / invalidate dueCountProvider
+StudyScreen .......... read studyServiceProvider, ttsServiceProvider / watch reviewSummaryProvider, savedWordsProvider, savedSentencesProvider / invalidate reviewSummaryProvider
 SettingsScreen ....... watch authProvider, agreementsProvider (약관 링크) / read authProvider.notifier.logout
 DeleteAccountScreen .. read authProvider.notifier.deleteAccount
 ```
@@ -232,14 +243,15 @@ state가 바뀌면 라우터가 `ref.listen`으로 알아채고 `redirect`를 �
 | `savedSentencesProvider` | `AsyncNotifierProvider<SavedSentencesNotifier, List<VocabSentence>>` | `saved_sentences_provider.dart` | `authProvider`(id), `vocabServiceProvider` |
 | `clockProvider` | `Provider<DateTime Function()>` | `today_provider.dart` | - |
 | `todayProvider` | `NotifierProvider.autoDispose<TodayNotifier, DateTime>` | `today_provider.dart` | `clockProvider` |
-| `dueCountProvider` | `FutureProvider.autoDispose<int>` | `study_service_provider.dart` | `todayProvider`, `authProvider`(id), `savedWordsProvider`, `studyServiceProvider` |
+| `reviewSummaryProvider` | `FutureProvider.autoDispose<ReviewSummary>` | `study_service_provider.dart` | `todayProvider`, `authProvider`(id), `savedWordsProvider`, `savedSentencesProvider`, `studyServiceProvider` |
+| `dueCountProvider` | `FutureProvider.autoDispose<int>` | `study_service_provider.dart` | `reviewSummaryProvider` |
 
 ---
 
 ## 5. 화면에서 상태를 갱신하는 방법
 
 1. **의존 provider가 바뀌어 자동으로**: 계정이 바뀌면 단어장·배지, 날짜가 바뀌면 배지, 단어장 단어가 바뀌면 배지
-2. **다른 화면에서 저장한 뒤 `invalidate`**: 문장 상세에서 단어·문장을 저장하거나 빼면 `savedWordsProvider`·`savedSentencesProvider`를 invalidate. 복습 답을 기록하면 `dueCountProvider`를 invalidate
+2. **다른 화면에서 저장한 뒤 `invalidate`**: 문장 상세에서 단어·문장을 저장하거나 빼면 `savedWordsProvider`·`savedSentencesProvider`를 invalidate. 복습 답을 기록하면 `reviewSummaryProvider`를 invalidate
 3. **당겨서 새로고침**: 단어장의 `RefreshIndicator`가 `ref.invalidate(...)`
 4. **Notifier 메서드로 낙관적 업데이트**: `savedWordsProvider.notifier.remove`
 
