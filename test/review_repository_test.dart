@@ -143,4 +143,28 @@ void main() {
       {'mode': 'word', 'itemType': 'word', 'itemId': 5, 'result': 'unknown'},
     ]);
   });
+
+  test('받아쓰기는 dictation, 다시 하기는 retry 모드로 받고 correct/wrong으로 기록한다', () async {
+    await repo.fetchDueDictation();
+    await repo.fetchDueDictation(retry: true);
+    await repo.recordDictation(9, correct: false);
+    await repo.recordDictation(9, correct: true, retry: true);
+
+    expect(server.requests[0].queryParameters, {'mode': 'dictation'});
+    expect(server.requests[1].queryParameters, {'mode': 'retry'});
+    expect(server.requests.skip(2).map((r) => r.data), [
+      {
+        'mode': 'dictation',
+        'itemType': 'sentence',
+        'itemId': 9,
+        'result': 'wrong',
+      },
+      {
+        'mode': 'retry',
+        'itemType': 'sentence',
+        'itemId': 9,
+        'result': 'correct',
+      },
+    ]);
+  });
 }
