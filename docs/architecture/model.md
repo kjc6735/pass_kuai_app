@@ -40,6 +40,7 @@
 | `SaveSentenceResult` | `VocabSentence item`, `bool created`, `bool corrected` | `POST /vocab/sentences` 응답 |
 
 - `VocabWord.toAnalysis()` → `WordAnalysis`
+- 받아쓰기 채점은 `dictation_grade.dart`의 `DictationGrade.of(정답, 입력, words:)`. 공백·문장부호를 지우고(`correction_diff.dart`의 `comparableChars`) LCS로 맞춘 뒤(`alignChars`) 순서까지 완전히 같을 때만 `correct`. 글자마다 `CharMark`(ok / moved / wrong)를 붙임. LCS에서 빠졌지만 상대편에 같은 글자가 남아 있으면 `moved`(자리가 바뀐 글자). `written`은 순서와 상관없이 맞게 쓴 글자 수(점수 링), `onlyOrder`는 글자는 다 맞고 순서만 다른 경우. 틀린 단어(최대 3개, 바꿔 쓴 글자·빠뜨림)는 `wrong` 글자만 봄. 서버에는 `correct`/`wrong`만 보냄
 - `VocabSentence.fromJson`은 단어를 `position` 순서로 정렬합니다(같은 단어가 두 번 나오는 문장도 순서대로).
 - `VocabSentence.toAnalysis()` → `SentenceAnalysis(source: SavedSentenceSource(id))`. 단어장 문장도 분석 결과와 같은 상세 화면을 쓰려고 바꿉니다.
 

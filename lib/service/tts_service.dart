@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 class TtsService {
@@ -6,6 +7,12 @@ class TtsService {
 
   Future<void> _ensureInit() async {
     if (_initialized) return;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      await _tts.setSharedInstance(true);
+      await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [
+        IosTextToSpeechAudioCategoryOptions.duckOthers,
+      ], IosTextToSpeechAudioMode.spokenAudio);
+    }
     await _tts.setLanguage('zh-CN');
     await _tts.setSpeechRate(0.5);
     await _tts.setPitch(1.0);
