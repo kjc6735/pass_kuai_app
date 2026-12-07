@@ -16,7 +16,7 @@
 - **provider 선언만** 둡니다. 클래스 구현은 `lib/repository/`, `lib/service/`에 있습니다.
   - 예외: 상태를 가진 Notifier(`AuthNotifier`, `SavedWordsNotifier`, `SavedSentencesNotifier`, `TodayNotifier`)는 provider와 같은 파일에 둡니다.
 - 파일 이름은 `<만드는 것>_provider.dart`.
-- 짝이 되는 provider는 한 파일에 둡니다: `dio_provider.dart`(`tokenStorageProvider`·`plainDioProvider`·`dioProvider`), `study_service_provider.dart`(`studyServiceProvider`·`reviewSummaryProvider`·`dueCountProvider`), `today_provider.dart`(`clockProvider`·`todayProvider`).
+- 짝이 되는 provider는 한 파일에 둡니다: `dio_provider.dart`(`tokenStorageProvider`·`plainDioProvider`·`dioProvider`), `study_service_provider.dart`(`studyServiceProvider`·`reviewSummaryProvider`·`dueCountProvider`), `today_provider.dart`(`clockProvider`·`todayProvider`), `app_update_provider.dart`(`currentAppVersionProvider`·`requiredUpdateProvider`).
 
 ---
 

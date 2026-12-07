@@ -31,6 +31,8 @@
 ### 다음 업데이트 때
 - 빌드 번호는 **6 이상**으로 (App Store Connect에 빌드 5가 이미 있음). 예: `1.0.1+6`
 - `ITSAppUsesNonExemptEncryption = false`가 Info.plist에 들어가서 다음 빌드부터 수출 규정 질문이 없음 (빌드 4에는 없음)
+- **강제 업데이트** (1.0.1부터 동작, 1.0.0에는 확인 코드가 없어 강제할 수 없음): 운영 서버 `.env`에 `APP_MIN_VERSION_IOS`·`APP_MIN_VERSION_ANDROID`(예: `1.0.1`)를 넣고 서버를 다시 띄우면 그보다 낮은 앱은 업데이트 화면만 보임. 새 버전이 **스토어에 출시된 뒤에** 올릴 것(심사 중에 올리면 받을 버전이 없음)
+- `APP_STORE_URL_IOS`: App Store 승인 후 App Store Connect의 Apple ID로 `https://apps.apple.com/app/id<Apple ID>`를 넣어야 iOS 업데이트 화면에 버튼이 생김. 비어 있으면 "스토어에서 찾아 업데이트" 안내만 나옴. Android는 비워 두면 Play 스토어 주소
 
 ### 스토어에 입력한 개인정보 답변 (코드 기준, 2026-12-05)
 - Apple: 사용자 ID, 제품 상호작용, 기타 사용자 콘텐츠, 기타 데이터. 모두 "앱 기능" 목적, 신원에 연결됨, 추적 안 함. 콘텐츠 권한: 타사 콘텐츠 없음

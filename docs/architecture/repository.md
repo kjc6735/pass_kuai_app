@@ -33,6 +33,7 @@
 | `AnalyzeRepository` | `lib/repository/analyze_repository.dart` | `analyzeRepositoryProvider` | `analyzeSentence` → `POST /analyze/sentence` |
 | `VocabRepository` | `lib/repository/vocab_repository.dart` | `vocabRepositoryProvider` | `fetchWords`·`fetchSentences` → `GET /vocab/*` (페이지를 끝까지) · `saveWord`·`saveSentence` → `POST /vocab/*` · `deleteWord`·`deleteSentence` → `DELETE /vocab/*/:id` |
 | `ReviewRepository` | `lib/repository/review_repository.dart` | `reviewRepositoryProvider` | `fetchSummary` → `GET /me/review/summary` · `fetchDueWords`/`fetchDueSentences` → `GET /me/review/due?mode=word\|sentence` · `fetchDueDictation(retry:)` → `GET /me/review/due?mode=dictation\|retry` · `recordWord`/`recordSentenceCard`/`recordDictation` → `POST /me/review/logs` |
+| `AppVersionRepository` | `lib/repository/app_version_repository.dart` | `appVersionRepositoryProvider` (`plainDio`) | `fetch(ios:)` → `GET /app/version` |
 | `SttRepository` | `lib/repository/stt_repository.dart` | `sttRepositoryProvider` | `transcribe` → `POST /stt/transcribe` (multipart). **지금 부르는 곳 없음** |
 
 ### 메서드 이름 규칙
