@@ -38,13 +38,70 @@ void main() {
     repo = ReviewRepository(dio: Dio()..httpClientAdapter = server);
   });
 
-  test('오늘 복습할 단어 수는 summary의 word.due를 쓴다', () async {
+  test('summary는 모드별 due·total을 읽고, 없는 모드는 0으로 둔다', () async {
     server.responses['/me/review/summary'] = {
       'word': {'due': 7, 'total': 20},
       'sentence': {'due': 3, 'total': 5},
     };
 
-    expect(await repo.fetchDueWordCount(), 7);
+    final summary = await repo.fetchSummary();
+
+    expect(summary.word.due, 7);
+    expect(summary.sentence.total, 5);
+    expect(summary.dictation.due, 0);
+    expect(summary.cardDue, 10);
+  });
+
+  test('복습할 문장은 sentence 모드로 받아 단어를 position 순서로 둔다', () async {
+    server.responses['/me/review/due'] = {
+      'items': [
+        {
+          'itemType': 'sentence',
+          'itemId': 9,
+          'card': {
+            'id': 9,
+            'sentence': '我想喝咖啡',
+            'translation': '나는 커피를 마시고 싶다',
+            'pinyin': 'wǒ xiǎng hē kāfēi',
+            'notes': [],
+            'words': [
+              {
+                'position': 1,
+                'text': '咖啡',
+                'pinyin': 'kāfēi',
+                'meaning': '커피',
+                'syllables': [],
+              },
+              {
+                'position': 0,
+                'text': '想',
+                'pinyin': 'xiǎng',
+                'meaning': '~하고 싶다',
+                'syllables': [],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    final sentences = await repo.fetchDueSentences();
+
+    expect(server.requests.single.queryParameters, {'mode': 'sentence'});
+    expect(sentences.single.id, 9);
+    expect(sentences.single.pinyin, 'wǒ xiǎng hē kāfēi');
+    expect(sentences.single.words.map((w) => w.text), ['想', '咖啡']);
+  });
+
+  test('문장 카드 결과는 sentence 모드와 known/unknown으로 기록한다', () async {
+    await repo.recordSentenceCard(9, known: false);
+
+    expect(server.requests.single.data, {
+      'mode': 'sentence',
+      'itemType': 'sentence',
+      'itemId': 9,
+      'result': 'unknown',
+    });
   });
 
   test('복습할 단어는 word 모드로 받아 카드 내용을 단어로 바꾼다', () async {

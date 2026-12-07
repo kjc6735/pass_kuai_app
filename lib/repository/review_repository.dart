@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:pass_kuai/model/review.dart';
 import 'package:pass_kuai/model/vocab.dart';
 
 class ReviewRepository {
@@ -6,34 +7,55 @@ class ReviewRepository {
 
   ReviewRepository({required this.dio});
 
-  Future<int> fetchDueWordCount() async {
-    final res = await dio.get('/me/review/summary');
-    final body = res.data as Map<String, dynamic>;
-    final word = body['word'] as Map<String, dynamic>? ?? const {};
-    return (word['due'] as num? ?? 0).toInt();
+  Future<ReviewSummary> fetchSummary() async {
+    final res = await dio.get<Map<String, dynamic>>('/me/review/summary');
+    return ReviewSummary.fromJson(res.data ?? {});
   }
 
   Future<List<VocabWord>> fetchDueWords() async {
-    final res = await dio.get(
+    final cards = await _fetchDueCards(ReviewMode.word);
+    return [for (final card in cards) VocabWord.fromJson(card)];
+  }
+
+  Future<List<VocabSentence>> fetchDueSentences() async {
+    final cards = await _fetchDueCards(ReviewMode.sentence);
+    return [for (final card in cards) VocabSentence.fromJson(card)];
+  }
+
+  Future<void> recordWord(int wordId, {required bool known}) =>
+      _record(ReviewMode.word, 'word', wordId, known ? 'known' : 'unknown');
+
+  Future<void> recordSentenceCard(int sentenceId, {required bool known}) =>
+      _record(
+        ReviewMode.sentence,
+        'sentence',
+        sentenceId,
+        known ? 'known' : 'unknown',
+      );
+
+  Future<List<Map<String, dynamic>>> _fetchDueCards(ReviewMode mode) async {
+    final res = await dio.get<Map<String, dynamic>>(
       '/me/review/due',
-      queryParameters: {'mode': 'word'},
+      queryParameters: {'mode': mode.api},
     );
-    final body = res.data as Map<String, dynamic>;
     return [
-      for (final item in body['items'] as List<dynamic>? ?? [])
-        VocabWord.fromJson(
-          (item as Map<String, dynamic>)['card'] as Map<String, dynamic>,
-        ),
+      for (final item in res.data?['items'] as List<dynamic>? ?? [])
+        (item as Map<String, dynamic>)['card'] as Map<String, dynamic>,
     ];
   }
 
-  Future<void> recordWord(int wordId, {required bool known}) => dio.post(
+  Future<void> _record(
+    ReviewMode mode,
+    String itemType,
+    int itemId,
+    String result,
+  ) => dio.post(
     '/me/review/logs',
     data: {
-      'mode': 'word',
-      'itemType': 'word',
-      'itemId': wordId,
-      'result': known ? 'known' : 'unknown',
+      'mode': mode.api,
+      'itemType': itemType,
+      'itemId': itemId,
+      'result': result,
     },
   );
 }

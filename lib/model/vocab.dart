@@ -64,6 +64,7 @@ class VocabSentence {
   final int id;
   final String sentence;
   final String translation;
+  final String pinyin;
   final List<WordAnalysis> words;
   final List<String> notes;
 
@@ -72,6 +73,7 @@ class VocabSentence {
     required this.sentence,
     required this.translation,
     required this.words,
+    this.pinyin = '',
     this.notes = const [],
   });
 
@@ -84,6 +86,7 @@ class VocabSentence {
       id: (json['id'] as num).toInt(),
       sentence: json['sentence'] as String? ?? '',
       translation: json['translation'] as String? ?? '',
+      pinyin: json['pinyin'] as String? ?? '',
       words: [for (final w in rows) WordAnalysis.fromJson(w)],
       notes: [
         for (final note in json['notes'] as List<dynamic>? ?? [])

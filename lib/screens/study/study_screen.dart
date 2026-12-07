@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pass_kuai/components/settings_button.dart';
 import 'package:pass_kuai/components/ui.dart';
+import 'package:pass_kuai/model/review.dart';
 import 'package:pass_kuai/model/vocab.dart';
+import 'package:pass_kuai/provider/saved_sentences_provider.dart';
 import 'package:pass_kuai/provider/saved_words_provider.dart';
 import 'package:pass_kuai/provider/study_service_provider.dart';
 import 'package:pass_kuai/provider/tts_service_provider.dart';
 import 'package:pass_kuai/router/router.dart';
+import 'package:pass_kuai/screens/study/sentence_card_view.dart';
 import 'package:pass_kuai/service/study_service.dart';
 import 'package:pass_kuai/theme/app_colors.dart';
 
@@ -19,51 +22,73 @@ class StudyScreen extends ConsumerStatefulWidget {
 }
 
 class _StudyScreenState extends ConsumerState<StudyScreen> {
-  StudySession? _session;
+  StudySession<Object>? _session;
   bool _revealed = false;
-  bool _starting = false;
+  bool _wordsShown = false;
+  ReviewMode? _starting;
 
-  Future<void> _start() async {
-    setState(() => _starting = true);
+  Future<void> _start(ReviewMode mode) async {
+    if (_starting != null) return;
+    setState(() => _starting = mode);
+    final study = ref.read(studyServiceProvider);
     try {
-      final session = await ref.read(studyServiceProvider).start();
+      final StudySession<Object> session = switch (mode) {
+        ReviewMode.sentence => await study.startSentences(),
+        _ => await study.start(),
+      };
       if (!mounted) return;
       setState(() {
         _session = session;
         _revealed = false;
+        _wordsShown = false;
       });
     } catch (e, st) {
       debugPrint('복습 시작 실패: $e\n$st');
-      if (mounted) _showMessage('복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.');
+      if (mounted) {
+        _showMessage(
+          mode == ReviewMode.sentence
+              ? '복습할 문장을 불러오지 못했어요. 다시 시도해 주세요.'
+              : '복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.',
+        );
+      }
     } finally {
-      if (mounted) setState(() => _starting = false);
+      if (mounted) setState(() => _starting = null);
     }
   }
 
   Future<void> _answer(bool correct) async {
     final session = _session;
-    final word = session?.current;
-    if (session == null || word == null) return;
+    final item = session?.current;
+    if (session == null || item == null) return;
 
     setState(() {
       session.answer(correct: correct);
       _revealed = false;
+      _wordsShown = false;
     });
     final study = ref.read(studyServiceProvider);
+    Future<void> record() => switch (item) {
+      VocabSentence s => study.recordSentence(s.id, correct: correct),
+      VocabWord w => study.record(w.id, correct: correct),
+      _ => Future.value(),
+    };
     try {
-      await study.record(word.id, correct: correct);
+      await record();
     } catch (e, st) {
       debugPrint('복습 기록 1차 실패: $e\n$st');
       try {
-        await study.record(word.id, correct: correct);
+        await record();
       } catch (e, st) {
         debugPrint('복습 기록 실패: $e\n$st');
         if (mounted) {
-          _showMessage("'${word.text}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.");
+          _showMessage(switch (item) {
+            VocabWord w => "'${w.text}' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요.",
+            _ => '문장 복습 기록을 저장하지 못했어요. 이 문장은 다음에 다시 나와요.',
+          });
         }
       }
     }
-    if (mounted) ref.invalidate(dueCountProvider);
+    if (mounted) ref.invalidate(reviewSummaryProvider);
   }
 
   void _showMessage(String message) {
@@ -78,6 +103,9 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
   Widget build(BuildContext context) {
     final session = _session;
     final inProgress = session != null && !session.isDone;
+    final title = session is StudySession<VocabSentence> && inProgress
+        ? '문장 카드'
+        : '복습';
 
     return Scaffold(
       body: SafeArea(
@@ -88,7 +116,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PageHeader(
-                title: '복습',
+                title: title,
                 trailing: inProgress
                     ? TextButton(onPressed: _close, child: const Text('그만하기'))
                     : const SettingsButton(),
@@ -96,18 +124,38 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
               const SizedBox(height: 14),
               Expanded(
                 child: switch (session) {
-                  null => _StartView(starting: _starting, onStart: _start),
+                  null => _ModeSelectView(starting: _starting, onStart: _start),
                   StudySession s when s.isDone => _DoneView(
                     count: s.total,
                     unknown: s.unknown,
+                    noun: s is StudySession<VocabSentence> ? '문장' : '단어',
                     onClose: _close,
                   ),
-                  StudySession s => _CardView(
+                  StudySession<VocabSentence> s => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ProgressRow(session: s, noun: '문장'),
+                      const SizedBox(height: 20),
+                      Expanded(
+                        child: SentenceCardView(
+                          sentence: s.current!,
+                          revealed: _revealed,
+                          wordsShown: _wordsShown,
+                          onReveal: () => setState(() => _revealed = true),
+                          onToggleWords: () =>
+                              setState(() => _wordsShown = !_wordsShown),
+                          onAnswer: _answer,
+                        ),
+                      ),
+                    ],
+                  ),
+                  StudySession<VocabWord> s => _CardView(
                     session: s,
                     revealed: _revealed,
                     onReveal: () => setState(() => _revealed = true),
                     onAnswer: _answer,
                   ),
+                  StudySession() => const SizedBox.shrink(),
                 },
               ),
             ],
@@ -118,36 +166,26 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
   }
 }
 
-class _StartView extends ConsumerWidget {
-  const _StartView({required this.starting, required this.onStart});
+class _ModeSelectView extends ConsumerWidget {
+  const _ModeSelectView({required this.starting, required this.onStart});
 
-  final bool starting;
-  final VoidCallback onStart;
+  final ReviewMode? starting;
+  final ValueChanged<ReviewMode> onStart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final due = ref.watch(dueCountProvider).valueOrNull ?? 0;
+    final summary =
+        ref.watch(reviewSummaryProvider).valueOrNull ?? const ReviewSummary();
     final hasWords =
         (ref.watch(savedWordsProvider).valueOrNull ?? const []).isNotEmpty;
+    final hasSentences =
+        (ref.watch(savedSentencesProvider).valueOrNull ?? const []).isNotEmpty;
 
-    if (due > 0) {
-      return MessageView(
-        icon: Icons.style_outlined,
-        title: '복습할 단어 $due개',
-        body: '뜻을 떠올려 보고, 맞혔는지 스스로 골라 주세요.\n몰랐던 단어는 단어장에 남아 내일 다시 나와요.',
-        action: PrimaryButton(
-          label: '복습 시작',
-          loading: starting,
-          onPressed: onStart,
-        ),
-      );
-    }
-
-    if (!hasWords) {
+    if (!hasWords && !hasSentences && summary.cardDue == 0) {
       return MessageView(
         icon: Icons.bookmark_add_outlined,
-        title: '아직 저장한 단어가 없어요',
-        body: '문장을 분석하고 단어 옆 + 를 누르면\n여기서 복습할 수 있어요.',
+        title: '아직 저장한 단어나 문장이 없어요',
+        body: '문장을 분석하고 저장하면\n여기서 복습할 수 있어요.',
         action: PrimaryButton(
           label: '문장 분석하러 가기',
           onPressed: () => context.go(RoutePaths.analyze),
@@ -155,34 +193,166 @@ class _StartView extends ConsumerWidget {
       );
     }
 
-    return const MessageView(
-      icon: Icons.check_circle_outline_rounded,
-      title: '오늘 복습할 단어가 없어요',
-      body: '복습할 때가 된 단어가 생기면 여기에 나와요.',
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        const Text(
+          '오늘은 어떻게 복습할까요?',
+          style: TextStyle(fontSize: 15, color: AppColors.sub),
+        ),
+        const SizedBox(height: 20),
+        _ModeTile(
+          icon: Icons.style_outlined,
+          title: '단어 카드',
+          description: '단어 뜻을 떠올리고 알았는지 골라요',
+          due: summary.word.due,
+          emptyText: hasWords ? '오늘 복습할 단어가 없어요' : '단어를 저장하면 복습할 수 있어요',
+          loading: starting == ReviewMode.word,
+          onTap: () => onStart(ReviewMode.word),
+        ),
+        const SizedBox(height: 12),
+        _ModeTile(
+          icon: Icons.subject_rounded,
+          title: '문장 카드',
+          description: '문장 뜻을 떠올리고 알았는지 골라요',
+          due: summary.sentence.due,
+          emptyText: hasSentences ? '오늘 복습할 문장이 없어요' : '문장을 저장하면 복습할 수 있어요',
+          loading: starting == ReviewMode.sentence,
+          onTap: () => onStart(ReviewMode.sentence),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 20,
+                color: AppColors.primaryText,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '문장 카드는 단어장에 저장한 문장으로 연습해요.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _CardView extends ConsumerWidget {
-  const _CardView({
-    required this.session,
-    required this.revealed,
-    required this.onReveal,
-    required this.onAnswer,
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.due,
+    required this.emptyText,
+    required this.loading,
+    required this.onTap,
   });
 
-  final StudySession session;
-  final bool revealed;
-  final VoidCallback onReveal;
-  final ValueChanged<bool> onAnswer;
+  final IconData icon;
+  final String title;
+  final String description;
+  final int due;
+  final String emptyText;
+  final bool loading;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final word = session.current!;
+  Widget build(BuildContext context) {
+    final enabled = due > 0;
+    return AppCard(
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      onTap: enabled && !loading ? onTap : null,
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, size: 26, color: AppColors.primaryText),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: AppWeights.title,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  enabled ? description : emptyText,
+                  style: const TextStyle(fontSize: 14, color: AppColors.sub),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (loading)
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '$due',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: AppWeights.title,
+                    color: enabled ? AppColors.primaryText : AppColors.sub,
+                  ),
+                ),
+                const Text(
+                  '오늘 복습',
+                  style: TextStyle(fontSize: 12, color: AppColors.sub),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressRow extends StatelessWidget {
+  const _ProgressRow({required this.session, required this.noun});
+
+  final StudySession<Object> session;
+  final String noun;
+
+  @override
+  Widget build(BuildContext context) {
     final progress = session.total == 0
         ? 0.0
         : session.finished / session.total;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -212,12 +382,38 @@ class _CardView extends ConsumerWidget {
               const Icon(Icons.replay_rounded, size: 16, color: AppColors.sub),
               const SizedBox(width: 4),
               Text(
-                '내일 다시 볼 단어 ${session.unknown}개',
+                '내일 다시 볼 $noun ${session.unknown}개',
                 style: const TextStyle(fontSize: 13, color: AppColors.sub),
               ),
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _CardView extends StatelessWidget {
+  const _CardView({
+    required this.session,
+    required this.revealed,
+    required this.onReveal,
+    required this.onAnswer,
+  });
+
+  final StudySession<VocabWord> session;
+  final bool revealed;
+  final VoidCallback onReveal;
+  final ValueChanged<bool> onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final word = session.current!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProgressRow(session: session, noun: '단어'),
         const SizedBox(height: 20),
         Expanded(
           child: Stack(
@@ -386,11 +582,13 @@ class _DoneView extends StatelessWidget {
   const _DoneView({
     required this.count,
     required this.unknown,
+    required this.noun,
     required this.onClose,
   });
 
   final int count;
   final int unknown;
+  final String noun;
   final VoidCallback onClose;
 
   @override
@@ -399,8 +597,8 @@ class _DoneView extends StatelessWidget {
       icon: Icons.celebration_outlined,
       title: '오늘 복습 끝!',
       body: unknown > 0
-          ? '단어 $count개를 복습했어요.\n몰랐던 단어 $unknown개는 내일 다시 나와요.'
-          : '단어 $count개를 복습했어요.',
+          ? '$noun $count개를 복습했어요.\n몰랐던 $noun $unknown개는 내일 다시 나와요.'
+          : '$noun $count개를 복습했어요.',
       action: PrimaryButton(label: '확인', onPressed: onClose),
     );
   }
