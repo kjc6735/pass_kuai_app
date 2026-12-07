@@ -18,7 +18,7 @@ void main() {
     final g = DictationGrade.of('我想喝一杯咖啡。', ' 我想 喝一杯咖啡! ', words: _words);
 
     expect(g.correct, isTrue);
-    expect(g.matched, 7);
+    expect(g.written, 7);
     expect(g.total, 7);
     expect(g.wrongWords, isEmpty);
   });
@@ -27,7 +27,7 @@ void main() {
     final g = DictationGrade.of('我想喝一杯咖啡', '我想和一杯咖啡', words: _words);
 
     expect(g.correct, isFalse);
-    expect(g.matched, 6);
+    expect(g.written, 6);
     expect(g.differences, 1);
     expect(
       [
@@ -60,7 +60,7 @@ void main() {
     final g = DictationGrade.of('我想喝咖啡', '我很想喝咖啡');
 
     expect(g.correct, isFalse);
-    expect(g.matched, g.total);
+    expect(g.written, g.total);
     expect(
       [
         for (final c in g.input)
@@ -76,7 +76,7 @@ void main() {
 
     expect(g.gaveUp, isTrue);
     expect(g.correct, isFalse);
-    expect(g.matched, 0);
+    expect(g.written, 0);
     expect(g.wrongWords.map((w) => w.word.text), ['我', '想', '喝']);
   });
 
@@ -85,5 +85,55 @@ void main() {
 
     expect(g.correct, isFalse);
     expect(g.wrongWords, isEmpty);
+  });
+
+  test('글자는 다 맞고 순서만 바뀌면 순서가 바뀐 글자로 표시한다', () {
+    final g = DictationGrade.of('您好', '好您');
+
+    expect(g.correct, isFalse);
+    expect(g.onlyOrder, isTrue);
+    expect(g.written, 2);
+    expect(g.differences, 0);
+    expect(g.answer.where((c) => c.wrong), isEmpty);
+    expect(g.input.where((c) => c.wrong), isEmpty);
+    expect(g.answer.where((c) => c.moved).map((c) => c.char), ['您']);
+    expect(g.input.where((c) => c.moved).map((c) => c.char), ['您']);
+  });
+
+  test('단어 순서가 바뀌면 옮겨진 단어의 글자만 순서가 바뀐 글자다', () {
+    final g = DictationGrade.of(
+      '我今天去公园',
+      '今天我去公园',
+      words: [_w('我', '나'), _w('今天', '오늘'), _w('去', '가다'), _w('公园', '공원')],
+    );
+
+    expect(g.onlyOrder, isTrue);
+    expect(g.written, 6);
+    expect(g.answer.where((c) => c.moved).map((c) => c.char), ['我']);
+    expect(g.wrongWords, isEmpty);
+  });
+
+  test('순서가 바뀐 글자와 틀린 글자가 섞이면 둘 다 표시한다', () {
+    final g = DictationGrade.of(
+      '您好吗',
+      '好您嘛',
+      words: [_w('您', '당신'), _w('好', '좋다'), _w('吗', '의문')],
+    );
+
+    expect(g.onlyOrder, isFalse);
+    expect(g.written, 2);
+    expect(g.differences, 1);
+    expect(g.answer.where((c) => c.moved).map((c) => c.char), ['您']);
+    expect(g.answer.where((c) => c.wrong).map((c) => c.char), ['吗']);
+    expect(g.wrongWords.single.word.text, '吗');
+    expect(g.wrongWords.single.typedAs, '嘛');
+  });
+
+  test('같은 글자가 여러 번 나와도 남는 개수만큼만 순서가 바뀐 글자로 본다', () {
+    final g = DictationGrade.of('天天', '天');
+
+    expect(g.written, 1);
+    expect(g.answer.where((c) => c.moved), isEmpty);
+    expect(g.answer.where((c) => c.wrong), hasLength(1));
   });
 }

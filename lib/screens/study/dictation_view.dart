@@ -307,6 +307,10 @@ class _DictationViewState extends ConsumerState<DictationView> {
     final sentence = widget.sentence;
     final title = grade.gaveUp
         ? '정답을 확인해 보세요'
+        : grade.onlyOrder
+        ? '순서만 바꾸면 돼요'
+        : grade.hasMoved
+        ? '${grade.differences == 1 ? '한 글자' : '${grade.differences}글자'}가 다르고, 순서도 바뀌었어요'
         : grade.differences == 1
         ? '한 글자만 고치면 돼요'
         : '${grade.differences}글자가 달라요';
@@ -338,7 +342,7 @@ class _DictationViewState extends ConsumerState<DictationView> {
                               ),
                             )
                           : _ScoreRing(
-                              matched: grade.matched,
+                              written: grade.written,
                               total: grade.total,
                             ),
                       const SizedBox(width: 14),
@@ -388,6 +392,10 @@ class _DictationViewState extends ConsumerState<DictationView> {
                       ),
                     ),
                   ],
+                  if (!grade.gaveUp && grade.hasMoved) ...[
+                    const SizedBox(height: 10),
+                    _Legend(showWrong: grade.differences > 0),
+                  ],
                   if (!grade.gaveUp) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
@@ -401,14 +409,7 @@ class _DictationViewState extends ConsumerState<DictationView> {
                           for (final c in grade.input)
                             TextSpan(
                               text: c.char,
-                              style: c.ok
-                                  ? null
-                                  : const TextStyle(
-                                      color: AppColors.error,
-                                      decoration: TextDecoration.underline,
-                                      decorationColor: AppColors.error,
-                                      decorationThickness: 2,
-                                    ),
+                              style: c.ok ? null : _markedInput(c.mark),
                             ),
                         ],
                       ),
@@ -532,15 +533,15 @@ class _HintButton extends StatelessWidget {
 }
 
 class _ScoreRing extends StatelessWidget {
-  const _ScoreRing({required this.matched, required this.total});
+  const _ScoreRing({required this.written, required this.total});
 
-  final int matched;
+  final int written;
   final int total;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: '$total글자 중 $matched글자 맞음',
+      label: '$total글자 중 $written글자를 썼음',
       child: SizedBox(
         width: 64,
         height: 64,
@@ -549,7 +550,7 @@ class _ScoreRing extends StatelessWidget {
           children: [
             SizedBox.expand(
               child: CircularProgressIndicator(
-                value: total == 0 ? 0 : matched / total,
+                value: total == 0 ? 0 : written / total,
                 strokeWidth: 8,
                 strokeCap: StrokeCap.round,
                 backgroundColor: AppColors.track,
@@ -558,7 +559,7 @@ class _ScoreRing extends StatelessWidget {
             ),
             ExcludeSemantics(
               child: Text(
-                '$matched/$total',
+                '$written/$total',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: AppWeights.title,
@@ -580,26 +581,70 @@ class _AnswerChar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wrong = highlight && !char.ok;
+    final (fg, bg) = !highlight || char.ok
+        ? (AppColors.ink, null)
+        : char.moved
+        ? (AppColors.moved, AppColors.movedSoft)
+        : (AppColors.error, AppColors.errorSoft);
     return Container(
       width: 38,
       height: 46,
       alignment: Alignment.center,
-      decoration: !wrong
+      decoration: bg == null
           ? null
           : BoxDecoration(
-              color: AppColors.errorSoft,
+              color: bg,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.error, width: 1.5),
+              border: Border.all(color: fg, width: 1.5),
             ),
       child: Text(
         char.char,
-        style: TextStyle(
-          fontSize: 26,
-          fontWeight: AppWeights.hanzi,
-          color: wrong ? AppColors.error : AppColors.ink,
-        ),
+        style: TextStyle(fontSize: 26, fontWeight: AppWeights.hanzi, color: fg),
       ),
+    );
+  }
+}
+
+TextStyle _markedInput(CharMark mark) {
+  final color = mark == CharMark.moved ? AppColors.moved : AppColors.error;
+  return TextStyle(
+    color: color,
+    decoration: TextDecoration.underline,
+    decorationColor: color,
+    decorationThickness: 2,
+  );
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.showWrong});
+
+  final bool showWrong;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(Color color, Color soft, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: soft,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: color, width: 1.5),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.sub)),
+      ],
+    );
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        item(AppColors.moved, AppColors.movedSoft, '자리가 바뀐 글자'),
+        if (showWrong) item(AppColors.error, AppColors.errorSoft, '틀리거나 빠진 글자'),
+      ],
     );
   }
 }

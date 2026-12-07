@@ -1,11 +1,17 @@
 import 'package:pass_kuai/model/analyze_result.dart';
 import 'package:pass_kuai/model/correction_diff.dart';
 
+enum CharMark { ok, moved, wrong }
+
 class GradedChar {
   final String char;
-  final bool ok;
+  final CharMark mark;
 
-  const GradedChar(this.char, {required this.ok});
+  const GradedChar(this.char, this.mark);
+
+  bool get ok => mark == CharMark.ok;
+  bool get moved => mark == CharMark.moved;
+  bool get wrong => mark == CharMark.wrong;
 }
 
 class WrongWord {
@@ -36,16 +42,15 @@ class DictationGrade {
   }) {
     final a = comparableChars(sentence);
     final b = comparableChars(typed);
-    final pairs = alignChars(a, b);
 
-    final answerOk = List.filled(a.length, false);
-    final inputOk = List.filled(b.length, false);
+    final answerMarks = List.filled(a.length, CharMark.wrong);
+    final inputMarks = List.filled(b.length, CharMark.wrong);
     final runs = <({List<int> removed, List<int> added})>[];
     var open = false;
-    for (final p in pairs) {
+    for (final p in alignChars(a, b)) {
       if (p.source != null && p.target != null) {
-        answerOk[p.source!] = true;
-        inputOk[p.target!] = true;
+        answerMarks[p.source!] = CharMark.ok;
+        inputMarks[p.target!] = CharMark.ok;
         open = false;
         continue;
       }
@@ -53,6 +58,25 @@ class DictationGrade {
       open = true;
       if (p.source != null) runs.last.removed.add(p.source!);
       if (p.target != null) runs.last.added.add(p.target!);
+    }
+
+    final spare = <String, int>{};
+    for (var k = 0; k < b.length; k++) {
+      if (inputMarks[k] == CharMark.wrong) spare[b[k]] = (spare[b[k]] ?? 0) + 1;
+    }
+    final movedCount = <String, int>{};
+    for (var k = 0; k < a.length; k++) {
+      final left = spare[a[k]] ?? 0;
+      if (answerMarks[k] != CharMark.wrong || left == 0) continue;
+      answerMarks[k] = CharMark.moved;
+      spare[a[k]] = left - 1;
+      movedCount[a[k]] = (movedCount[a[k]] ?? 0) + 1;
+    }
+    for (var k = 0; k < b.length; k++) {
+      final left = movedCount[b[k]] ?? 0;
+      if (inputMarks[k] != CharMark.wrong || left == 0) continue;
+      inputMarks[k] = CharMark.moved;
+      movedCount[b[k]] = left - 1;
     }
 
     final wrongWords = <WrongWord>[];
@@ -67,30 +91,37 @@ class DictationGrade {
       final start = joined.substring(0, at).runes.length;
       final end = start + text.runes.length;
       cursor = at + text.length;
-      bool inWord(int k) => k >= start && k < end;
-      if (answerOk.sublist(start, end).every((ok) => ok)) continue;
-      final touching = runs.where((r) => r.removed.any(inWord)).toList();
-      final single =
-          touching.length == 1 && touching.first.removed.every(inWord)
-          ? touching.first
-          : null;
+      bool wrongInWord(int k) =>
+          k >= start && k < end && answerMarks[k] == CharMark.wrong;
+      if (!List.generate(end - start, (k) => start + k).any(wrongInWord)) {
+        continue;
+      }
+      final touching = runs.where((r) => r.removed.any(wrongInWord)).toList();
+      final single = touching.length == 1 ? touching.first : null;
+      final removed = single?.removed
+          .where((k) => answerMarks[k] == CharMark.wrong)
+          .toList();
+      final added = single?.added
+          .where((k) => inputMarks[k] == CharMark.wrong)
+          .toList();
+      final onlyThisWord = removed != null && removed.every(wrongInWord);
       wrongWords.add(
         WrongWord(
           word,
-          typedAs: single != null && single.added.isNotEmpty
-              ? single.added.map((k) => b[k]).join()
+          typedAs: onlyThisWord && added!.isNotEmpty
+              ? added.map((k) => b[k]).join()
               : null,
-          missing: single != null && single.added.isEmpty,
+          missing: onlyThisWord && added!.isEmpty,
         ),
       );
     }
 
     return DictationGrade(
       answer: [
-        for (var k = 0; k < a.length; k++) GradedChar(a[k], ok: answerOk[k]),
+        for (var k = 0; k < a.length; k++) GradedChar(a[k], answerMarks[k]),
       ],
       input: [
-        for (var k = 0; k < b.length; k++) GradedChar(b[k], ok: inputOk[k]),
+        for (var k = 0; k < b.length; k++) GradedChar(b[k], inputMarks[k]),
       ],
       wrongWords: wrongWords,
     );
@@ -98,12 +129,20 @@ class DictationGrade {
 
   bool get gaveUp => input.isEmpty;
   int get total => answer.length;
-  int get matched => answer.where((c) => c.ok).length;
+  int get written => answer.where((c) => !c.wrong).length;
   bool get correct =>
-      answer.isNotEmpty && matched == total && input.every((c) => c.ok);
+      answer.isNotEmpty &&
+      answer.every((c) => c.ok) &&
+      input.every((c) => c.ok);
+  bool get hasMoved => answer.any((c) => c.moved);
+  bool get onlyOrder =>
+      !correct &&
+      hasMoved &&
+      !answer.any((c) => c.wrong) &&
+      !input.any((c) => c.wrong);
   int get differences {
-    final missing = total - matched;
-    final extra = input.where((c) => !c.ok).length;
+    final missing = answer.where((c) => c.wrong).length;
+    final extra = input.where((c) => c.wrong).length;
     return missing > extra ? missing : extra;
   }
 }
