@@ -261,7 +261,11 @@ class _LogoTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         alignment: Alignment.center,
-        child: Image.asset('assets/brand/kuai_glyph.png', width: 24, height: 24),
+        child: Image.asset(
+          'assets/brand/kuai_glyph.png',
+          width: 24,
+          height: 24,
+        ),
       ),
     );
   }
@@ -305,7 +309,7 @@ class _DueCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '복습할 단어 $due개',
+                    '오늘 복습 $due개',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: AppWeights.label,

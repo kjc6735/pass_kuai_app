@@ -71,9 +71,10 @@ base URL은 `Environment.baseUrl`(`lib/config/environment.dart`)입니다.
 
 | 메서드 · 경로 | 앱 코드 | 설명 |
 |---|---|---|
-| `GET /me/review/summary` | `ReviewRepository.fetchDueWordCount` | `{word, sentence, dictation, retry}` 각각 `{due, total}`. 앱은 지금 `word.due`만 씀(탭 배지, 분석 홈 카드, 복습 시작 화면) |
+| `GET /me/review/summary` | `ReviewRepository.fetchSummary` | `{word, sentence, dictation, retry}` 각각 `{due, total}` → `ReviewSummary`. 탭 배지·분석 홈 카드는 `word.due + sentence.due`, 복습 모드 선택 화면은 모드별 `due` |
 | `GET /me/review/due?mode=word` | `ReviewRepository.fetchDueWords` | `{items: [{itemType, itemId, level, nextReviewAt, lapses, card}]}`. `card`는 단어장 단어와 같은 모양이라 `VocabWord.fromJson`으로 읽음 |
-| `POST /me/review/logs` | `ReviewRepository.recordWord` | `{mode: 'word', itemType: 'word', itemId, result: 'known'\|'unknown'}` |
+| `GET /me/review/due?mode=sentence` | `ReviewRepository.fetchDueSentences` | 같은 모양. `card`는 단어장 문장과 같아서 `VocabSentence.fromJson`으로 읽음 |
+| `POST /me/review/logs` | `ReviewRepository.recordWord`, `recordSentenceCard` | `{mode: 'word', itemType: 'word', ...}` 또는 `{mode: 'sentence', itemType: 'sentence', ...}`, `result: 'known'\|'unknown'`. 한 항목은 하루에 처음 보낸 결과만 반영 |
 
 복습 규칙(서버 `src/review/srs.ts`, `src/constants/review.ts`):
 - 레벨 0~5, 간격 `[0, 1, 3, 7, 14, 30]`일. 알았으면 레벨 +1, 몰랐으면 레벨 −2(최소 0)하고 다음 날

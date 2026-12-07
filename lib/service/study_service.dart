@@ -1,17 +1,16 @@
+import 'package:pass_kuai/model/review.dart';
 import 'package:pass_kuai/model/vocab.dart';
 import 'package:pass_kuai/repository/review_repository.dart';
 
-class StudySession {
-  StudySession(List<VocabWord> words)
-    : _queue = List.of(words),
-      total = words.length;
+class StudySession<T> {
+  StudySession(List<T> items) : _queue = List.of(items), total = items.length;
 
-  final List<VocabWord> _queue;
+  final List<T> _queue;
   final int total;
   int _known = 0;
   int _unknown = 0;
 
-  VocabWord? get current => _queue.isEmpty ? null : _queue.first;
+  T? get current => _queue.isEmpty ? null : _queue.first;
   bool get isDone => _queue.isEmpty;
   int get finished => _known + _unknown;
   int get known => _known;
@@ -33,12 +32,19 @@ class StudyService {
 
   final ReviewRepository reviewRepository;
 
-  Future<StudySession> start() async {
+  Future<ReviewSummary> fetchSummary() => reviewRepository.fetchSummary();
+
+  Future<StudySession<VocabWord>> start() async {
     return StudySession(await reviewRepository.fetchDueWords());
   }
 
-  Future<int> fetchDueCount() => reviewRepository.fetchDueWordCount();
+  Future<StudySession<VocabSentence>> startSentences() async {
+    return StudySession(await reviewRepository.fetchDueSentences());
+  }
 
   Future<void> record(int wordId, {required bool correct}) =>
       reviewRepository.recordWord(wordId, known: correct);
+
+  Future<void> recordSentence(int sentenceId, {required bool correct}) =>
+      reviewRepository.recordSentenceCard(sentenceId, known: correct);
 }

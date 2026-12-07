@@ -35,7 +35,7 @@
 | `AnalysisSentenceSource` | `analysisId`, `sentenceIndex` | 분석 직후 문장 |
 | `SavedSentenceSource` | `sentenceId` | 단어장에서 연 문장 |
 | `VocabWord` | `id`, `text`, `pinyin`, `meaning`, `pos?`, `syllables`, `sourceSentence?` | 단어장 단어 목록, **복습 카드**(`StudySession`) |
-| `VocabSentence` | `id`, `sentence`, `translation`, `List<WordAnalysis> words`, `notes` | 단어장 문장 목록 |
+| `VocabSentence` | `id`, `sentence`, `translation`, `pinyin`, `List<WordAnalysis> words`, `notes` | 단어장 문장 목록, **문장 카드**(`StudySession`) |
 | `SaveWordResult` | `VocabWord item`, `bool created` | `POST /vocab/words` 응답 |
 | `SaveSentenceResult` | `VocabSentence item`, `bool created`, `bool corrected` | `POST /vocab/sentences` 응답 |
 

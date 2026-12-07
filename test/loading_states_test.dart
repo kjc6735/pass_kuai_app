@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pass_kuai/model/analyze_result.dart';
+import 'package:pass_kuai/model/review.dart';
 import 'package:pass_kuai/model/vocab.dart';
 import 'package:pass_kuai/provider/analyze_repository_provider.dart';
 import 'package:pass_kuai/provider/study_service_provider.dart';
@@ -26,12 +27,22 @@ class _FakeAnalyzeRepository extends Fake implements AnalyzeRepository {
 }
 
 class _FakeStudyService extends Fake implements StudyService {
-  Completer<StudySession>? startGate;
+  Completer<StudySession<VocabWord>>? startGate;
+  Completer<StudySession<VocabSentence>>? sentenceGate;
   int recordCalls = 0;
+  final sentenceRecords = <(int, bool)>[];
   bool recordFails = false;
 
   @override
-  Future<StudySession> start() => startGate!.future;
+  Future<StudySession<VocabWord>> start() => startGate!.future;
+
+  @override
+  Future<StudySession<VocabSentence>> startSentences() => sentenceGate!.future;
+
+  @override
+  Future<void> recordSentence(int sentenceId, {required bool correct}) async {
+    sentenceRecords.add((sentenceId, correct));
+  }
 
   @override
   Future<void> record(int wordId, {required bool correct}) async {
@@ -43,6 +54,9 @@ class _FakeStudyService extends Fake implements StudyService {
 class _EmptyVocabService extends Fake implements VocabService {
   @override
   Future<List<VocabWord>> fetchWords() async => const [];
+
+  @override
+  Future<List<VocabSentence>> fetchSentences() async => const [];
 }
 
 AnalyzeResult _result(String sentence) => AnalyzeResult(
@@ -52,6 +66,16 @@ AnalyzeResult _result(String sentence) => AnalyzeResult(
 );
 
 const _word = VocabWord(id: 1, text: '你', pinyin: 'nǐ', meaning: '너');
+
+const _sentence = VocabSentence(
+  id: 9,
+  sentence: '我想喝咖啡',
+  translation: '나는 커피를 마시고 싶다',
+  pinyin: 'wǒ xiǎng hē kāfēi',
+  words: [
+    WordAnalysis(text: '咖啡', pinyin: 'kāfēi', meaning: '커피', syllables: []),
+  ],
+);
 
 void main() {
   group('문장 분석 화면', () {
@@ -120,7 +144,12 @@ void main() {
         ProviderScope(
           overrides: [
             studyServiceProvider.overrideWithValue(study),
-            dueCountProvider.overrideWith((ref) async => 1),
+            reviewSummaryProvider.overrideWith(
+              (ref) async => const ReviewSummary(
+                word: ReviewCount(due: 1, total: 1),
+                sentence: ReviewCount(due: 1, total: 1),
+              ),
+            ),
             vocabServiceProvider.overrideWithValue(_EmptyVocabService()),
           ],
           child: const MaterialApp(home: StudyScreen()),
@@ -134,7 +163,7 @@ void main() {
       final study = await pump(tester);
       study.startGate = Completer();
 
-      await tester.tap(find.text('복습 시작'));
+      await tester.tap(find.text('단어 카드'));
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
@@ -147,14 +176,14 @@ void main() {
       final study = await pump(tester);
       study.startGate = Completer();
 
-      await tester.tap(find.text('복습 시작'));
+      await tester.tap(find.text('단어 카드'));
       await tester.pump();
       study.startGate!.completeError(StateError('network'));
       await tester.pumpAndSettle();
 
       expect(find.text('복습할 단어를 불러오지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text('복습 시작'), findsOneWidget);
+      expect(find.text('단어 카드'), findsOneWidget);
     });
 
     testWidgets('복습 기록이 실패하면 한 번 더 시도하고, 그래도 안 되면 알린다', (tester) async {
@@ -162,7 +191,7 @@ void main() {
       study.startGate = Completer()..complete(StudySession(const [_word]));
       study.recordFails = true;
 
-      await tester.tap(find.text('복습 시작'));
+      await tester.tap(find.text('단어 카드'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('뜻 보기'));
       await tester.pump();
@@ -174,6 +203,33 @@ void main() {
         find.text("'你' 복습 기록을 저장하지 못했어요. 이 단어는 다음에 다시 나와요."),
         findsOneWidget,
       );
+    });
+
+    testWidgets('문장 카드는 단어를 힌트로 펼치고, 뜻을 본 뒤 알았는지 기록한다', (tester) async {
+      final study = await pump(tester);
+      study.sentenceGate = Completer()
+        ..complete(StudySession(const [_sentence]));
+
+      await tester.tap(find.text('문장 카드'));
+      await tester.pumpAndSettle();
+      expect(find.text('我想喝咖啡'), findsOneWidget);
+      expect(find.text('나는 커피를 마시고 싶다'), findsNothing);
+      expect(find.text('커피'), findsNothing);
+
+      await tester.tap(find.text('단어 보기'));
+      await tester.pump();
+      expect(find.text('커피'), findsOneWidget);
+
+      await tester.tap(find.text('뜻 보기'));
+      await tester.pump();
+      expect(find.text('나는 커피를 마시고 싶다'), findsOneWidget);
+      expect(find.text('wǒ xiǎng hē kāfēi'), findsOneWidget);
+
+      await tester.tap(find.text('몰랐어요'));
+      await tester.pumpAndSettle();
+      expect(study.sentenceRecords, [(9, false)]);
+      expect(find.text('오늘 복습 끝!'), findsOneWidget);
+      expect(find.textContaining('몰랐던 문장 1개'), findsOneWidget);
     });
   });
 }

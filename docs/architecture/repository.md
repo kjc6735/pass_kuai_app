@@ -32,14 +32,14 @@
 | `AgreementRepository` | `lib/repository/agreement_repository.dart` | `agreementRepositoryProvider` | `status` → `GET /me/agreements` · `agree` → `POST /me/agreements` |
 | `AnalyzeRepository` | `lib/repository/analyze_repository.dart` | `analyzeRepositoryProvider` | `analyzeSentence` → `POST /analyze/sentence` |
 | `VocabRepository` | `lib/repository/vocab_repository.dart` | `vocabRepositoryProvider` | `fetchWords`·`fetchSentences` → `GET /vocab/*` (페이지를 끝까지) · `saveWord`·`saveSentence` → `POST /vocab/*` · `deleteWord`·`deleteSentence` → `DELETE /vocab/*/:id` |
-| `ReviewRepository` | `lib/repository/review_repository.dart` | `reviewRepositoryProvider` | `fetchDueWordCount` → `GET /me/review/summary`의 `word.due` · `fetchDueWords` → `GET /me/review/due?mode=word` · `recordWord` → `POST /me/review/logs` |
+| `ReviewRepository` | `lib/repository/review_repository.dart` | `reviewRepositoryProvider` | `fetchSummary` → `GET /me/review/summary` · `fetchDueWords`/`fetchDueSentences` → `GET /me/review/due?mode=word\|sentence` · `recordWord`/`recordSentenceCard` → `POST /me/review/logs` |
 | `SttRepository` | `lib/repository/stt_repository.dart` | `sttRepositoryProvider` | `transcribe` → `POST /stt/transcribe` (multipart). **지금 부르는 곳 없음** |
 
 ### 메서드 이름 규칙
 
 | 접두어 | 의미 | 예 |
 |---|---|---|
-| `fetch*` | 서버에서 조회 | `fetchWords`, `fetchDueWords`, `fetchDueWordCount` |
+| `fetch*` | 서버에서 조회 | `fetchWords`, `fetchDueWords`, `fetchSummary` |
 | `save*` | 단어장에 추가 (중복이면 기존 행 + `created: false`) | `saveWord`, `saveSentence` |
 | `delete*` | 삭제 | `deleteWord`, `deleteSentence`, `deleteAccount` |
 | `record*` | 결과 기록 | `recordWord` |
@@ -62,8 +62,8 @@
 | 클래스 | 파일 | 주입받는 것 | 하는 일 |
 |---|---|---|---|
 | `VocabService` | `lib/service/vocab_service.dart` | `VocabRepository` | 목록 조회·삭제는 그대로 넘김. `saveWord`·`saveSentence`는 문장에 `source`가 없으면 `VocabSourceMissingException`. `saveSentence`는 이미 단어장 문장(`SavedSentenceSource`)이면 요청 없이 `null` |
-| `StudyService` | `lib/service/study_service.dart` | `ReviewRepository` | `start()` → 오늘 복습할 단어로 `StudySession` 생성 · `fetchDueCount()` · `record(wordId, correct:)` |
-| `StudySession` | 같은 파일 | - | 복습 한 번의 메모리 큐. 답하면 앞에서 빼고 `known`/`unknown`을 셈. 몰랐던 단어도 이번 세션에서는 다시 나오지 않음(서버가 다음 날로 잡음) |
+| `StudyService` | `lib/service/study_service.dart` | `ReviewRepository` | `start()`/`startSentences()` → 오늘 복습할 단어·문장으로 `StudySession` 생성 · `fetchSummary()` · `record(wordId, correct:)` · `recordSentence(sentenceId, correct:)` |
+| `StudySession<T>` | 같은 파일 | - | 복습 한 번의 메모리 큐(`T`는 `VocabWord` 또는 `VocabSentence`). 답하면 앞에서 빼고 `known`/`unknown`을 셈. 몰랐던 카드도 이번 세션에서는 다시 나오지 않음(서버가 다음 날로 잡음) |
 | `KakaoLoginService` · `GoogleLoginService` · `AppleLoginService` | `lib/service/*_login_service.dart` | - | 각 SDK로 로그인해 서버에 보낼 토큰을 받음. 사용자가 취소하면 `null`, 실패하면 `LoginException`(`lib/service/login_exception.dart`) |
 | `TtsService` | `lib/service/tts_service.dart` | - | `flutter_tts`로 중국어(zh-CN) 읽기 |
 
@@ -107,16 +107,19 @@ SentenceDetailScreen
 ### 예시 B: 복습
 
 ```
-dueCountProvider → studyService.fetchDueCount → GET /me/review/summary (word.due)
-  탭 배지, 분석 홈 카드, 복습 시작 화면이 watch
+reviewSummaryProvider → studyService.fetchSummary → GET /me/review/summary
+  복습 모드 선택 화면(단어 카드·문장 카드 숫자)이 watch
+  dueCountProvider = word.due + sentence.due → 탭 배지, 분석 홈 카드
   ↓
-StudyScreen._start → studyService.start → GET /me/review/due?mode=word → StudySession
+StudyScreen._start(mode)
+  word     → studyService.start          → GET /me/review/due?mode=word     → StudySession<VocabWord>
+  sentence → studyService.startSentences → GET /me/review/due?mode=sentence → StudySession<VocabSentence>
   ↓
 StudyScreen._answer
   session.answer() (화면은 바로 다음 카드)
-  studyService.record(word.id, correct) → POST /me/review/logs
+  단어 → studyService.record / 문장 → studyService.recordSentence → POST /me/review/logs
     실패하면 한 번 더, 그래도 실패하면 "다음에 다시 나와요" 스낵바
-  invalidate(dueCountProvider)
+  invalidate(reviewSummaryProvider)
 ```
 
 ---
