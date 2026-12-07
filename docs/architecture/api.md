@@ -83,7 +83,13 @@ base URL은 `Environment.baseUrl`(`lib/config/environment.dart`)입니다.
 - 같은 단어는 **하루에 한 번만** 반영. 같은 날 다시 보내도 상태가 바뀌지 않아서, 앱은 실패 시 그냥 다시 보냄
 - 하루 최대 100개(`REVIEW_DAILY_LIMIT`). `due`는 "오늘 남은 개수"라 이미 복습한 수를 뺀 값
 
-서버에는 문장 카드(`mode=sentence`), 받아쓰기(`dictation`), 틀린 것 다시 하기(`retry`)와 복습 제외(`PUT/DELETE /me/review/:mode/:itemId/suspend`)도 있지만 **앱 화면은 아직 없습니다**.
+서버에는 복습 제외(`PUT/DELETE /me/review/:mode/:itemId/suspend`)도 있지만 **앱 화면은 아직 없습니다**.
+
+### 2.5 앱 버전
+
+| 메서드 · 경로 | 앱 코드 | 설명 |
+|---|---|---|
+| `GET /app/version` | `AppVersionRepository.fetch` | `{ios, android}` 각각 `{minVersion, storeUrl}`. **인증 없이** 보내므로 `plainDio` 사용. 앱 버전(`package_info_plus`)이 `minVersion`보다 낮으면 `ForceUpdateScreen`만 보여 줌(`requiredUpdateProvider`, 앱 시작과 앱으로 돌아올 때 확인). 요청이 실패하면 막지 않음. 최소 버전은 서버 환경 변수 `APP_MIN_VERSION_IOS`·`APP_MIN_VERSION_ANDROID`로 정함 |
 
 ---
 
